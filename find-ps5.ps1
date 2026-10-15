@@ -7,16 +7,23 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $Subnet) {
-    $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1
-    if (-not $route) { throw "No default route; pass -Subnet" }
-    $ip = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 | Select-Object -First 1).IPAddress
-    $Subnet = ($ip -split '\.')[0..2] -join '.'
+    # effective metric = route metric + interface metric; VPN adapters can also own a default route
+    $best = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object {
+        $if = Get-NetIPInterface -InterfaceIndex $_.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+        [pscustomobject]@{ Index = $_.InterfaceIndex; Metric = $_.RouteMetric + $if.InterfaceMetric }
+    } | Sort-Object Metric | Select-Object -First 1
+    if (-not $best) { throw "No IPv4 default route; pass -Subnet" }
+    $ip = Get-NetIPAddress -InterfaceIndex $best.Index -AddressFamily IPv4 |
+        Where-Object { $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
+    if (-not $ip) { throw "Default-route interface has no usable IPv4 address; pass -Subnet" }
+    $Subnet = ($ip.IPAddress -split '\.')[0..2] -join '.'
 }
+if ($Subnet -notmatch '^\d{1,3}\.\d{1,3}\.\d{1,3}$') { throw "-Subnet must be three octets, e.g. 192.168.1" }
 Write-Output "Scanning $Subnet.1-254 on ports $($Ports -join ',')"
 
 $pool = [runspacefactory]::CreateRunspacePool(1, 128)
 $pool.Open()
-$jobs = @()
+$jobs = New-Object System.Collections.Generic.List[object]
 foreach ($i in 1..254) {
     foreach ($p in $Ports) {
         $ps = [powershell]::Create()
@@ -31,7 +38,7 @@ foreach ($i in 1..254) {
             finally { $c.Close() }
             return $null
         }).AddArgument("$Subnet.$i").AddArgument($p).AddArgument($TimeoutMs)
-        $jobs += [pscustomobject]@{ PS = $ps; H = $ps.BeginInvoke() }
+        $jobs.Add([pscustomobject]@{ PS = $ps; H = $ps.BeginInvoke() })
     }
 }
 $found = @()
@@ -41,4 +48,5 @@ foreach ($j in $jobs) {
     $j.PS.Dispose()
 }
 $pool.Close()
-$found | Sort-Object -Unique
+if ($found.Count -eq 0) { Write-Output "Nothing found. Is the console on, and is ftpsrv in autoload?" }
+else { $found | Sort-Object -Unique }

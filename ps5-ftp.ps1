@@ -11,31 +11,36 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\Ps5Ftp.ps1"
 
+if ($Action -in @('upload', 'get') -and -not $Local) { throw "-Local is required for $Action" }
+if ($Action -eq 'upload') {
+    if (-not (Test-Path -LiteralPath $Local -PathType Leaf)) { throw "Local file not found: $Local" }
+    $Local = (Resolve-Path -LiteralPath $Local).ProviderPath
+}
+# .NET resolves relative paths against the process directory, not the PowerShell location
+if ($Action -eq 'get') { $Local = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Local) }
+
 try {
     Connect-Ps5Ftp -HostAddr $HostAddr -Port $Port -Password $Password
 
     switch ($Action) {
         'list' {
-            $d = Open-Data
-            $r = Send-Cmd "LIST $Remote"
-            if ($script:LastCode -ge 400) { $d.Close(); throw "LIST failed: $r" }
-            $ds = $d.GetStream(); $ds.ReadTimeout = 15000
-            $dr = New-Object System.IO.StreamReader($ds)
-            $text = $dr.ReadToEnd()
-            $d.Close()
-            Read-Resp | Out-Null
+            $d = Start-Transfer "LIST $Remote"
+            try {
+                $ds = $d.GetStream(); $ds.ReadTimeout = 15000
+                $text = (New-Object System.IO.StreamReader($ds)).ReadToEnd()
+            } finally { $d.Close() }
+            Complete-Transfer "LIST $Remote"
             Write-Output $text.TrimEnd()
         }
         'stat' {
-            $r = Send-Cmd "CWD $Remote"
+            Send-Cmd "CWD $Remote" | Out-Null
             if ($script:LastCode -lt 400) { Write-Output "EXISTS DIR"; break }
-            $r = Send-Cmd "SIZE $Remote"
-            if ($script:LastCode -lt 400) { Write-Output "EXISTS FILE $($r -replace '[^\d]','')"; break }
-            Write-Output "MISSING"
+            $size = Get-RemoteSize $Remote
+            if ($null -ne $size) { Write-Output "EXISTS FILE $size" } else { Write-Output "MISSING" }
         }
         'size' {
-            $r = Send-Cmd "SIZE $Remote"
-            if ($script:LastCode -ge 400) { Write-Output "MISSING" } else { Write-Output ($r -replace '[^\d]','') }
+            $size = Get-RemoteSize $Remote
+            if ($null -ne $size) { Write-Output $size } else { Write-Output "MISSING" }
         }
         'mkdir' {
             $r = Send-Cmd "MKD $Remote"
@@ -53,49 +58,18 @@ try {
             Write-Output "RMDIR OK $Remote"
         }
         'upload' {
-            if (-not $Local) { throw "-Local is required for upload" }
-            $d = Open-Data
-            $r = Send-Cmd "STOR $Remote"
-            if ($script:LastCode -ge 400) { $d.Close(); throw "STOR failed: $r" }
-            $ds = $d.GetStream()
-            $fs = [System.IO.File]::OpenRead($Local)
-            $buf = New-Object byte[] 1048576
-            $total = 0
-            try {
-                while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) {
-                    $ds.Write($buf, 0, $n)
-                    $total += $n
-                }
-            } finally { $fs.Close() }
-            $ds.Flush()
-            $d.Close()
-            $r = Read-Resp
-            if ($script:LastCode -ge 400) { throw "Upload failed: $r" }
+            $total = Send-File $Local $Remote
             Write-Output "UPLOAD OK $Remote ($total bytes)"
         }
         'get' {
-            if (-not $Local) { throw "-Local is required for get" }
             if ($DisableSelf) {
-                # ftpsrv toggle: serve original SELF bytes instead of decrypting
+                # ftpsrv toggle, on by default: serve original SELF bytes instead of decrypting
                 $r = Send-Cmd "SELF"
+                if ($script:LastCode -ge 400) { throw "SELF toggle failed: $r" }
                 Write-Output "SELF toggle: $r"
             }
-            $d = Open-Data
-            $r = Send-Cmd "RETR $Remote"
-            if ($script:LastCode -ge 400) { $d.Close(); throw "RETR failed: $r" }
-            $ds = $d.GetStream()
-            $fs = [System.IO.File]::Create($Local)
-            $buf = New-Object byte[] 1048576
-            $total = 0
-            try {
-                while (($n = $ds.Read($buf, 0, $buf.Length)) -gt 0) {
-                    $fs.Write($buf, 0, $n)
-                    $total += $n
-                }
-            } finally { $fs.Close() }
-            $d.Close()
-            $r = Read-Resp
-            Write-Output "DONE $total bytes ($r)"
+            $total = Receive-File $Remote $Local
+            Write-Output "DOWNLOAD OK $Remote -> $Local ($total bytes)"
         }
     }
 } finally {
