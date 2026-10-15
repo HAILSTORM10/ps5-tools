@@ -1,75 +1,72 @@
 # Upload a local directory tree to the PS5 over FTP, then verify remote sizes.
+# Files whose remote size already matches are skipped unless -Force.
 param(
     [Parameter(Mandatory=$true)][string]$LocalRoot,
     [Parameter(Mandatory=$true)][string]$RemoteRoot,
     [switch]$VerifyOnly,
+    [switch]$Force,
     [string]$HostAddr = $env:PS5_HOST,
     [int]$Port = 2121
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\Ps5Ftp.ps1"
 
+if (-not (Test-Path -LiteralPath $LocalRoot -PathType Container)) { throw "Local directory not found: $LocalRoot" }
+if (-not $RemoteRoot.StartsWith('/')) { throw "-RemoteRoot must be an absolute path, e.g. /data/PCSX2" }
+$localRootFull = (Resolve-Path -LiteralPath $LocalRoot).ProviderPath.TrimEnd('\')
+$remoteRootTrim = $RemoteRoot.TrimEnd('/')
+
 function Get-RemotePath([string]$full) {
-    $RemoteRoot.TrimEnd('/') + '/' + $full.Substring($localRootFull.Length).TrimStart('\').Replace('\', '/')
+    $remoteRootTrim + '/' + $full.Substring($localRootFull.Length).TrimStart('\').Replace('\', '/')
 }
 
-$localRootFull = (Resolve-Path $LocalRoot).Path
-$files = @(Get-ChildItem $localRootFull -Recurse -File)
+$files = @(Get-ChildItem -LiteralPath $localRootFull -Recurse -File)
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
+$uploaded = 0; $skipped = 0
+$failed = @{}
 
 try {
     Connect-Ps5Ftp -HostAddr $HostAddr -Port $Port
 
-    $failed = @{}
     if (-not $VerifyOnly) {
-        $dirs = @($RemoteRoot) + @(Get-ChildItem $localRootFull -Recurse -Directory | ForEach-Object { Get-RemotePath $_.FullName })
-        foreach ($d in $dirs) {
-            # 550 = already exists
-            $r = Send-Cmd "MKD $d"
-            if ($script:LastCode -ge 400 -and $script:LastCode -ne 550) { Write-Output "MKD warn $d : $r" }
+        New-RemoteDir $RemoteRoot
+        # Get-ChildItem -Recurse lists a parent before its children
+        foreach ($dir in Get-ChildItem -LiteralPath $localRootFull -Recurse -Directory) {
+            Send-Cmd "MKD $(Get-RemotePath $dir.FullName)" | Out-Null   # 550 when it already exists
         }
 
         foreach ($f in $files) {
             $remote = Get-RemotePath $f.FullName
             try {
-                $d = Open-Data
-                $r = Send-Cmd "STOR $remote"
-                if ($script:LastCode -ge 400) { $d.Close(); throw "STOR failed: $r" }
-                $ds = $d.GetStream()
-                $fs = [System.IO.File]::OpenRead($f.FullName)
-                $buf = New-Object byte[] 1048576
-                try {
-                    while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) { $ds.Write($buf, 0, $n) }
-                } finally { $fs.Close() }
-                $ds.Flush()
-                $d.Close()
-                $r = Read-Resp
-                if ($script:LastCode -ge 400) { throw "transfer failed: $r" }
+                if (-not $Force -and (Get-RemoteSize $remote) -eq $f.Length) { $skipped++; continue }
+                Send-File $f.FullName $remote | Out-Null
+                $uploaded++
             } catch {
                 $failed[$f.FullName] = "$_"
+                # a broken transfer leaves unread replies on the control connection; start fresh
+                Close-Ps5Ftp
+                Connect-Ps5Ftp -HostAddr $HostAddr -Port $Port
             }
         }
     }
 
-    # Size check. ftpsrv reports decrypted sizes for SELF files (eboot.bin, .prx),
-    # so a mismatch there needs a hash check via ps5-ftp.ps1 -Action get -DisableSelf.
+    # Size check. A mismatch on a SELF file (eboot.bin, .prx) is ftpsrv reporting the
+    # decrypted size; confirm with ps5-ftp.ps1 -Action get -DisableSelf and a hash.
     $bad = @()
     foreach ($f in $files) {
         $remote = Get-RemotePath $f.FullName
         if ($failed.ContainsKey($f.FullName)) { $bad += "$remote : $($failed[$f.FullName])"; continue }
-        $r = Send-Cmd "SIZE $remote"
-        if ($script:LastCode -ge 400) { $bad += "$remote : SIZE failed ($r)"; continue }
-        $sizeText = ($script:LastLine -replace '^\d{3}\s+', '').Trim()
-        if ($sizeText -notmatch '^\d+$') { $bad += "$remote : unparsable SIZE reply: $($script:LastLine)"; continue }
-        if ([long]$sizeText -ne $f.Length) {
-            $bad += "$remote : remote $sizeText != local $($f.Length) (SELF file? verify with -DisableSelf)"
-        }
+        $size = Get-RemoteSize $remote
+        if ($null -eq $size) { $bad += "$remote : missing"; continue }
+        if ($size -ne $f.Length) { $bad += "$remote : remote $size != local $($f.Length) (SELF file? verify with -DisableSelf)" }
     }
 } finally {
     Close-Ps5Ftp
 }
 
 $sw.Stop()
-$verb = if ($VerifyOnly) { 'Checked' } else { 'Uploaded' }
-Write-Output "$verb $($files.Count) files in $([math]::Round($sw.Elapsed.TotalSeconds, 1))s; problems: $($bad.Count)"
+$secs = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+if ($VerifyOnly) { Write-Output "Checked $($files.Count) files in ${secs}s; problems: $($bad.Count)" }
+else { Write-Output "Uploaded $uploaded, skipped $skipped unchanged, of $($files.Count) files in ${secs}s; problems: $($bad.Count)" }
 $bad | ForEach-Object { Write-Output $_ }
+if ($bad.Count -gt 0) { exit 1 }
