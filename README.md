@@ -18,6 +18,7 @@ setx PS5_HOST 192.168.x.y      # new shells only
 |---|---|---|
 | `ps5-ftp.ps1` | One FTP op: `list upload get mkdir delete rmdir stat size` | `.\ps5-ftp.ps1 -Action upload -Remote /data/PCSX2/games/Game.iso -Local G:\Game.iso` |
 | `ps5-sync.ps1` | Upload a directory tree (skips files whose remote size matches; `-Force` re-uploads), then check sizes. `-VerifyOnly` only checks. Exit 1 on any problem | `.\ps5-sync.ps1 -LocalRoot C:\src\PCSX2 -RemoteRoot /data/PCSX2` |
+| `ps5-logs.ps1` | Read a console log over FTP with `-Pattern`/`-Context`/`-Tail`/`-SaveTo`; `-List` shows known logs; `-Live` streams klogsrv (:3232) | `.\ps5-logs.ps1 -Log kernel -Pattern 'cd0.*SCSI sense' -Tail 5` |
 | `ps5-ssm.ps1` | SystemStateManager command on :9112 (`STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`) | `.\ps5-ssm.ps1 -Command EJECT` |
 | `find-ps5.ps1` | Scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
 
@@ -30,4 +31,6 @@ setx PS5_HOST 192.168.x.y      # new shells only
 - **SELF files are decrypted on download** (`eboot.bin`, `.prx`), and LIST/SIZE report the
   decrypted size. Uploads are byte-exact. Use `ps5-ftp.ps1 -Action get -DisableSelf` to get the
   original bytes for a hash check.
+- **klogsrv streams nothing while another client holds it.** The PS5SX2 helper keeps its own copy in
+  `/data/PCSX2/disc-tiles/kernel-log.txt` (`-Log kernel`), which is the dependable source for drive errors.
 - **`ps5-ssm.ps1 -Command QUIT` kills the SystemStateManager server.** Relaunch the payload to get it back.
