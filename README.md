@@ -31,6 +31,7 @@ setx PS5_HOST 192.168.x.y      # new shells only
 - **SELF files are decrypted on download** (`eboot.bin`, `.prx`), and LIST/SIZE report the
   decrypted size. Uploads are byte-exact. Use `ps5-ftp.ps1 -Action get -DisableSelf` to get the
   original bytes for a hash check.
-- **klogsrv streams nothing while another client holds it.** The PS5SX2 helper keeps its own copy in
+- **`-Live` returned 0 bytes in both captures on 2026-10-14**, probably because klogsrv serves one
+  client and something else held it. The PS5SX2 helper keeps its own copy in
   `/data/PCSX2/disc-tiles/kernel-log.txt` (`-Log kernel`), which is the dependable source for drive errors.
 - **`ps5-ssm.ps1 -Command QUIT` kills the SystemStateManager server.** Relaunch the payload to get it back.
