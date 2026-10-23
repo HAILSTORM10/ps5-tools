@@ -15,7 +15,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\Ps5Ftp.ps1"
 
-# Files that exist on this console's jailbreak stack; kernel = the PS5SX2 helper's kernel-log
+# Default log locations of common payloads; kernel = the PS5SX2 helper's kernel-log
 # capture, which is where drive faults (cd0 / SCSI sense) show up.
 $catalogue = [ordered]@{
     'kernel'       = '/data/PCSX2/disc-tiles/kernel-log.txt'
@@ -51,7 +51,7 @@ if ($Live) {
             }
         }
         if ($pending -and (-not $Pattern -or $pending -match $Pattern)) { Write-Output $pending }
-        # 2026-10-14: two captures returned nothing while the helper's own capture was running
+        # klogsrv has returned nothing while the helper's own capture was running
         if ($total -eq 0) { Write-Output "[0 bytes received. klogsrv may only serve one client; read the file copy instead: -Log kernel]" }
     } finally { $c.Close() }
     return
