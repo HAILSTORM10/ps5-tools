@@ -20,6 +20,7 @@ setx PS5_HOST 192.168.x.y      # new shells only
 | `ps5-sync.ps1` | Upload a directory tree (skips files whose remote size matches; `-Force` re-uploads), then check sizes. `-VerifyOnly` only checks. Exit 1 on any problem | `.\ps5-sync.ps1 -LocalRoot C:\src\PCSX2 -RemoteRoot /data/PCSX2` |
 | `ps5-logs.ps1` | Read a console log over FTP with `-Pattern`/`-Context`/`-Tail`/`-SaveTo`; `-List` shows known logs; `-Live` streams klogsrv (:3232) | `.\ps5-logs.ps1 -Log kernel -Pattern 'cd0.*SCSI sense' -Tail 5` |
 | `ps5-ssm.ps1` | SystemStateManager command on :9112 (`STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`) | `.\ps5-ssm.ps1 -Command EJECT` |
+| `ps5-payload.ps1` | Send a payload `.elf` to elfldr on :9021 (no reboot) | `.\ps5-payload.ps1 -File .\payloads\SystemStateManager.elf` |
 | `find-ps5.ps1` | Scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
 
 `lib/Ps5Ftp.ps1` is the shared raw-socket FTP client. Transfers stream, so multi-GB files work.
