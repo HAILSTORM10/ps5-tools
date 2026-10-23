@@ -3,6 +3,9 @@
 PowerShell 5.1 tools for a jailbroken PS5 on the LAN: FTP file access to ftpsrv, payload power/eject
 control, and console discovery.
 
+Console layout, payload ports and the failure modes behind the install flows below:
+[docs/ecosystem.md](docs/ecosystem.md).
+
 ## Setup
 
 Every script reads the console address from `PS5_HOST`, or takes `-HostAddr`:
@@ -16,18 +19,78 @@ setx PS5_HOST 192.168.x.y      # new shells only
 
 | Script | Does | Example |
 |---|---|---|
-| `ps5-ftp.ps1` | One FTP op: `list upload get mkdir delete rmdir stat size` | `.\ps5-ftp.ps1 -Action upload -Remote /data/PCSX2/games/Game.iso -Local G:\Game.iso` |
+| `ps5-ftp.ps1` | One FTP op: `list upload get mkdir delete rmdir rename stat size` | `.\ps5-ftp.ps1 -Action upload -Remote /data/PCSX2/games/Game.iso -Local G:\Game.iso` |
 | `ps5-sync.ps1` | Upload a directory tree (skips files whose remote size matches; `-Force` re-uploads), then check sizes. `-VerifyOnly` only checks. Exit 1 on any problem | `.\ps5-sync.ps1 -LocalRoot C:\src\PCSX2 -RemoteRoot /data/PCSX2` |
 | `ps5-logs.ps1` | Read a console log over FTP with `-Pattern`/`-Context`/`-Tail`/`-SaveTo`; `-List` shows known logs; `-Live` streams klogsrv (:3232) | `.\ps5-logs.ps1 -Log kernel -Pattern 'cd0.*SCSI sense' -Tail 5` |
 | `ps5-ssm.ps1` | SystemStateManager command on :9112 (`STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`) | `.\ps5-ssm.ps1 -Command EJECT` |
+| `ps5-payload.ps1` | Send a payload `.elf` to elfldr on :9021 (no reboot) | `.\ps5-payload.ps1 -File .\payloads\SystemStateManager.elf` |
 | `find-ps5.ps1` | Scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
 
 `lib/Ps5Ftp.ps1` is the shared raw-socket FTP client. Transfers stream, so multi-GB files work.
+
+## Installing a folder-format PS5 game
+
+ShadowMount+ registers titles from folders under `/data/homebrew/<TITLEID>` holding the app0
+contents directly (`eboot.bin`, `sce_sys/`, ...). Stage the upload outside that scan root, then
+move it in with one rename so the scanner never sees a half-written title:
+
+```powershell
+.\ps5-sync.ps1 -LocalRoot 'C:\dump\PPSA00000-app0' -RemoteRoot /data/_install/PPSA00000
+.\ps5-ftp.ps1 -Action rename -Remote /data/_install/PPSA00000 -To /data/homebrew/PPSA00000
+```
+
+The rename is atomic because both paths are on `/data`; the next scan (every 15 s) installs and
+registers the title — `[REG] Installed NEW!` in `/data/shadowmount/debug.log`. Re-running
+`ps5-sync.ps1` resumes an interrupted upload, since files with matching sizes are skipped.
+
+## Installing an image-format title
+
+ShadowMount+ also mounts `.ffpkg` (UFS, recommended), `.exfat` and `.ffpfs` images. In the tested
+build (1.7-beta5fix1) an image dropped into `/data/homebrew` was not auto-discovered, so list the
+full path in `/data/shadowmount/manual.lst`, which the scanner re-reads:
+
+```powershell
+# manual.lst: one source path per line; empty lines and # comments ignored
+@(
+  '/data/homebrew/PPSA00000.ffpkg'
+  '/data/homebrew/Other-PPSA11111.exfat'
+) | Set-Content .\manual.lst -Encoding ASCII
+.\ps5-ftp.ps1 -Action upload -Remote /data/shadowmount/manual.lst -Local .\manual.lst
+```
+
+It mounts the image, links it into `/system_ex/app/<TITLEID>`, installs it through the normal
+pipeline, then unmounts it again — `mount_img.lnk` in `/user/app/<TITLEID>` tells the launch hook
+where to remount from. Image titles are read-only mounts by default (`mount_read_only=1`).
+
+## ShadowMount+ notes
+
+- **The scanner pauses while any title is running.** New folders, `manual.lst` edits and images are
+  deferred until the app exits, so an install started during gameplay looks stuck.
+- **It can crash on app exit.** `debug.log` stops at `[GAME] process exited, awaiting same-app
+  handoff`, the `/mnt/shadowmnt/...` mount and `/system_ex/app/<TITLEID>` link stay behind, and the
+  15-second scan lines stop. Installed titles survive; discovery and installs do not.
+- **Recover with a payload restart, not a reboot.** On startup it removes stale mounts/links,
+  installs queued sources and logs `Found N games.`:
+
+  ```powershell
+  .\ps5-payload.ps1 -File .\payloads\ShadowMountPlus.elf
+  ```
+
+  The ELF lives on the console under `/data/pldmgr/payloads/ShadowMountPlus/`; `ps5-payload.ps1`
+  can pull it with `ps5-ftp.ps1 -Action get` first if there is no local copy.
+- **Watch the install path** with `.\ps5-logs.ps1 -Log shadowmount -Pattern 'Installing|REG|IMG' -Tail 20`;
+  `-Log shadowmount-prev` has the previous run, which is what you want after a crash.
 
 ## ftpsrv quirks
 
 - **Raw sockets, not `FtpWebRequest`:** the .NET client mis-parses subpaths on ftpsrv.
 - **`PASS` gets `502`:** ftpsrv logs you in on `USER`. This is normal.
+- **`MKD` on an existing directory is `550 File exists`**, and `SIZE` on a directory is a block
+  count, so directory checks go through `CWD`.
+- **`SIZE` on a missing path is `213 18446744073709551615`**, not `550`. The client maps that
+  sentinel to "missing".
+- **`RNFR`/`RNTO` work on files and directories** (same filesystem), so a tree can be uploaded
+  to a staging directory and moved into place atomically.
 - **SELF files are decrypted on download** (`eboot.bin`, `.prx`), and LIST/SIZE report the
   decrypted size. Uploads are byte-exact. Use `ps5-ftp.ps1 -Action get -DisableSelf` to get the
   original bytes for a hash check.

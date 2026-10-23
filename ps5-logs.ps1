@@ -26,6 +26,7 @@ $catalogue = [ordered]@{
     'installer'    = '/data/PCSX2/logs/installer.log'
     'payload-init' = '/data/PCSX2/logs/payload-init.log'
     'shadowmount'  = '/data/shadowmount/debug.log'
+    'shadowmount-prev' = '/data/shadowmount/debug.log.1'
     'etahen'       = '/data/etaHEN/etaHEN.log'
     'klogsrv'      = '/data/klogsrv.log'
 }
@@ -64,7 +65,7 @@ try {
         foreach ($k in $catalogue.Keys) {
             $size = Get-RemoteSize $catalogue[$k]
             $shown = if ($null -eq $size) { 'missing' } else { "$size bytes" }
-            Write-Output ('{0,-13} {1,-42} {2}' -f $k, $catalogue[$k], $shown)
+            Write-Output ('{0,-16} {1,-42} {2}' -f $k, $catalogue[$k], $shown)
         }
         return
     }

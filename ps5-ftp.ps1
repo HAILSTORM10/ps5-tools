@@ -1,8 +1,9 @@
 # FTP operations against ftpsrv on the PS5 (raw sockets, streamed transfers).
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('list','upload','get','mkdir','delete','rmdir','stat','size')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('list','upload','get','mkdir','delete','rmdir','rename','stat','size')][string]$Action,
     [string]$Remote = '/',
     [string]$Local = '',
+    [string]$To = '',
     [string]$Password = '',
     [switch]$DisableSelf,
     [string]$HostAddr = $env:PS5_HOST,
@@ -44,7 +45,11 @@ try {
         }
         'mkdir' {
             $r = Send-Cmd "MKD $Remote"
-            if ($script:LastCode -ge 400) { throw "MKD failed: $r" }
+            if ($script:LastCode -ge 400) {
+                if (-not (Test-RemoteDir $Remote)) { throw "MKD failed: $r" }
+                Write-Output "MKDIR OK (existed) $Remote"
+                break
+            }
             Write-Output "MKDIR OK $Remote"
         }
         'delete' {
@@ -56,6 +61,11 @@ try {
             $r = Send-Cmd "RMD $Remote"
             if ($script:LastCode -ge 400) { throw "RMD failed: $r" }
             Write-Output "RMDIR OK $Remote"
+        }
+        'rename' {
+            if (-not $To) { throw "-To is required for rename" }
+            Rename-Remote $Remote $To
+            Write-Output "RENAME OK $Remote -> $To"
         }
         'upload' {
             $total = Send-File $Local $Remote

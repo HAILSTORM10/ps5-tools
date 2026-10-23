@@ -48,12 +48,14 @@ function Send-Cmd([string]$cmd) {
 function Get-ReplyText { return ($script:LastLine -replace '^\d{3}[ -]?', '').Trim() }
 
 # Remote file size in bytes, or $null if it does not exist. ftpsrv reports
-# decrypted sizes for SELF files (eboot.bin, .prx).
+# decrypted sizes for SELF files (eboot.bin, .prx), and answers SIZE for a
+# missing path with 213 and UINT64_MAX instead of 550.
 function Get-RemoteSize([string]$Remote) {
     Send-Cmd "SIZE $Remote" | Out-Null
     if ($script:LastCode -ge 400) { return $null }
     $t = Get-ReplyText
     if ($t -notmatch '^\d+$') { throw "Unparsable SIZE reply: $($script:LastLine)" }
+    if ($t -eq '18446744073709551615') { return $null }
     return [long]$t
 }
 
@@ -148,14 +150,31 @@ function Receive-File([string]$Remote, [string]$Local) {
     return $total
 }
 
+# RNFR/RNTO; works for files and directories on the same filesystem.
+function Rename-Remote([string]$Remote, [string]$To) {
+    $r = Send-Cmd "RNFR $Remote"
+    if ($script:LastCode -ge 400) { throw "RNFR failed: $r" }
+    $r = Send-Cmd "RNTO $To"
+    if ($script:LastCode -ge 400) { throw "RNTO failed: $r" }
+}
+
+# True if the path is a directory. ftpsrv answers MKD with 550 "File exists" for an
+# existing directory and SIZE with a block count, so CWD is the reliable probe.
+function Test-RemoteDir([string]$Remote) {
+    $r = Send-Cmd "CWD $Remote"
+    $ok = $script:LastCode -lt 400
+    if ($ok) { Send-Cmd "CWD /" | Out-Null }
+    return $ok
+}
+
 # MKD every component of an absolute path; existing directories are fine.
 function New-RemoteDir([string]$Remote) {
     $path = ''
     foreach ($part in ($Remote.Trim('/') -split '/' | Where-Object { $_ })) {
         $path += "/$part"
         $r = Send-Cmd "MKD $path"
-        if ($script:LastCode -ge 400 -and $null -ne (Get-RemoteSize $path)) {
-            throw "MKD failed, $path is a file: $r"
+        if ($script:LastCode -ge 400 -and -not (Test-RemoteDir $path)) {
+            throw "MKD failed, $path is not a directory: $r"
         }
     }
 }
