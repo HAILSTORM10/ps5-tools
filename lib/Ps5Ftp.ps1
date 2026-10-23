@@ -150,6 +150,14 @@ function Receive-File([string]$Remote, [string]$Local) {
     return $total
 }
 
+# RNFR/RNTO; works for files and directories on the same filesystem.
+function Rename-Remote([string]$Remote, [string]$To) {
+    $r = Send-Cmd "RNFR $Remote"
+    if ($script:LastCode -ge 400) { throw "RNFR failed: $r" }
+    $r = Send-Cmd "RNTO $To"
+    if ($script:LastCode -ge 400) { throw "RNTO failed: $r" }
+}
+
 # True if the path is a directory. ftpsrv answers MKD with 550 "File exists" for an
 # existing directory and SIZE with a block count, so CWD is the reliable probe.
 function Test-RemoteDir([string]$Remote) {
