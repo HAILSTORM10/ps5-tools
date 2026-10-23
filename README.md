@@ -28,6 +28,10 @@ setx PS5_HOST 192.168.x.y      # new shells only
 
 - **Raw sockets, not `FtpWebRequest`:** the .NET client mis-parses subpaths on ftpsrv.
 - **`PASS` gets `502`:** ftpsrv logs you in on `USER`. This is normal.
+- **`MKD` on an existing directory is `550 File exists`**, and `SIZE` on a directory is a block
+  count, so directory checks go through `CWD`.
+- **`SIZE` on a missing path is `213 18446744073709551615`**, not `550`. The client maps that
+  sentinel to "missing".
 - **SELF files are decrypted on download** (`eboot.bin`, `.prx`), and LIST/SIZE report the
   decrypted size. Uploads are byte-exact. Use `ps5-ftp.ps1 -Action get -DisableSelf` to get the
   original bytes for a hash check.

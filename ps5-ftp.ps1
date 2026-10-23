@@ -44,7 +44,11 @@ try {
         }
         'mkdir' {
             $r = Send-Cmd "MKD $Remote"
-            if ($script:LastCode -ge 400) { throw "MKD failed: $r" }
+            if ($script:LastCode -ge 400) {
+                if (-not (Test-RemoteDir $Remote)) { throw "MKD failed: $r" }
+                Write-Output "MKDIR OK (existed) $Remote"
+                break
+            }
             Write-Output "MKDIR OK $Remote"
         }
         'delete' {
