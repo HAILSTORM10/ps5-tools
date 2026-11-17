@@ -14,6 +14,7 @@ observations marked *observed* come from hands-on testing rather than upstream d
 | SystemStateManager | 9112 | `STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`. Not autoloaded. |
 | ShadowMountPlus | 10101 | Local HTTP API, bound to `127.0.0.1` — only reachable on the console. |
 | Orbit Store service | 34177 | Started by `orbit_store.elf`. |
+| Glint | 7231 | Screen/audio stream and browser dashboard, while the payload runs. One viewer at a time. |
 
 Startup payloads are listed one per line in `/data/pldmgr/autoload.txt` and run when the payload
 manager starts. On some setups that happens after the jailbreak entry point rather than at boot,
