@@ -32,6 +32,17 @@ Do not hard-code an address in scripts, docs or commits.
 
 `lib/Ps5Ftp.ps1` is the shared raw-socket FTP client. Transfers stream, so multi-GB files work.
 
+## Related tools
+
+These scripts move files and drive payloads. Three upstream projects cover what they don't; clone
+them next to this repo:
+
+| Need | Project | Notes |
+|---|---|---|
+| Watch, record or screenshot the console screen | [Glint](https://github.com/MiladRTX/Glint) | Payload serves H.264 + audio on :7231; `Glint.exe` or a browser views it. Upload its ELF with `ps5-ftp.ps1` to `/data/pldmgr/payloads/glint/` (name it `Name-version-ps5.elf`). 60 Hz only; tested on 12.60/13.60 |
+| Let an agent see the screen and press buttons | [ps5-agent-remote](https://github.com/Jeff-Kazzee/ps5-agent-remote) | Sony Remote Play, no payload. MCP server (`ps5_look`, `ps5_press`, `ps5_power`, ...) on 127.0.0.1:8765 |
+| Write your own payloads and home-screen apps | [ps5-homebrew-starter](https://github.com/MiladRTX/ps5-homebrew-starter) | Built in WSL/Linux. Deploy payloads with `ps5-payload.ps1`, apps with the folder-format flow below |
+
 ## Install a folder-format title
 
 ShadowMount+ registers titles from directories under `/data/homebrew/<TITLEID>` that hold the app0
