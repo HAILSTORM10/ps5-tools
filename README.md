@@ -25,8 +25,23 @@ setx PS5_HOST 192.168.x.y      # new shells only
 | `ps5-ssm.ps1` | SystemStateManager command on :9112 (`STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`) | `.\ps5-ssm.ps1 -Command EJECT` |
 | `ps5-payload.ps1` | Send a payload `.elf` to elfldr on :9021 (no reboot) | `.\ps5-payload.ps1 -File .\payloads\SystemStateManager.elf` |
 | `find-ps5.ps1` | Scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
+| `flash-autoload.ps1` | Flash pldmgr's `AUTOLOAD_LIST` in the brief pre-crash window of a boot that is crash-looping; `-List` defaults to the daily profile | `.\flash-autoload.ps1 -List 'kstuff.elf,...'` |
+| `watch-boot-stability.ps1` | Verdict watcher for a payload-chain experiment: waits for the current session to power off, then STABLE/CRASHED on the next boot's crash window | `.\watch-boot-stability.ps1 -StableSeconds 150` |
+| `inject-after-settle.ps1` | Wait for the chain to settle, load a payload by pldmgr name, then measure the crash window (the late-load experiment pattern) | `.\inject-after-settle.ps1 -Payload kstuff-1.15-12.60-dr-stable-mod-by-mrk.elf` |
+| `monitor-pkgmgr-install.ps1` | PKG Manager (:8844) install progress to a verdict: completed / failed / stalled | `.\monitor-pkgmgr-install.ps1` |
+| `watch-glint-death.ps1` | Tail `Glint.exe`'s log for stream starvation/reconnect lines, without touching the single viewer slot | `.\watch-glint-death.ps1` |
 
 `lib/Ps5Ftp.ps1` is the shared raw-socket FTP client. Transfers stream, so multi-GB files work.
+
+## Crash recovery (test-family kstuff)
+
+If a kstuff test build crash-loops the console's payload deployment (~20-40 s after the jailbreak
+window opens), do not hand-edit `autoload.txt` (pldmgr must rewrite it; `\r` or commas break it).
+Run `flash-autoload.ps1` before the user's next power-cycle: it catches the pldmgr window and
+POSTs `set_config` with a known-good list. The flashing cycle still crashes once (the old list is
+already loading); the power-cycle after it boots the new list. Proven four times on 2026-11-28
+recovering a 12.40 console from kstuff test-build crash-loops. During experiments, measure boots
+with `watch-boot-stability.ps1` and late-load candidates with `inject-after-settle.ps1`.
 
 ## Related tools
 
@@ -35,7 +50,7 @@ them next to this repo:
 
 | Need | Project | Notes |
 |---|---|---|
-| Watch, record or screenshot the console screen | [Glint](https://github.com/MiladRTX/Glint) | Payload serves H.264 + audio on :7231; `Glint.exe` or a browser views it. Upload its ELF with `ps5-ftp.ps1` to `/data/pldmgr/payloads/glint/` (name it `Name-version-ps5.elf`). 60 Hz only; tested on 12.60/13.60 |
+| Watch, record or screenshot the console screen | [Glint](https://github.com/MiladRTX/Glint) | Payload serves H.264 + audio on :7231; `Glint.exe` or a browser views it. Upload its ELF with `ps5-ftp.ps1` to `/data/pldmgr/payloads/glint/` (name it `Name-version-ps5.elf`). 60 Hz only. **On our 12.40: works fresh after every jailbreak; 3 h stable at locked 1080p; a real stream death wedges the encoder until a console restart** (model in `.ecosystem\ps5\pc-tools.md`) |
 | Let an agent see the screen and press buttons | [ps5-agent-remote](https://github.com/Jeff-Kazzee/ps5-agent-remote) | Sony Remote Play, no payload. MCP server (`ps5_look`, `ps5_press`, `ps5_power`, ...) on 127.0.0.1:8765 |
 | Write your own payloads and home-screen apps | [ps5-homebrew-starter](https://github.com/MiladRTX/ps5-homebrew-starter) | Built in WSL/Linux. Deploy payloads with `ps5-payload.ps1`, apps with the folder-format flow below |
 
