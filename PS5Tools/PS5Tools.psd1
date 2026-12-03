@@ -1,0 +1,42 @@
+@{
+    RootModule        = 'PS5Tools.psm1'
+    ModuleVersion     = '1.0.0'
+    GUID              = 'a4d2f7c1-9e83-4b6a-bf5d-2c7e91d40843'
+    Author            = 'RaaViVi'
+    CompanyName       = 'Unknown'
+    Copyright         = '(c) 2026 RaaViVi. All rights reserved.'
+    Description       = 'Tools for a jailbroken PS5: FTP file access, folder sync, log reading, payload loading (elfldr and pldmgr), autoload management, power/eject control over SystemStateManager, console discovery, and boot/install/stream watchers. Works over the LAN or a tailscale fallback address.'
+    PowerShellVersion = '5.1'
+    FunctionsToExport = @(
+        'Find-PS5Console'
+        'Get-PS5Autoload'
+        'Set-PS5Autoload'
+        'Get-PS5ChildItem'
+        'Get-PS5Item'
+        'New-PS5Directory'
+        'Remove-PS5Item'
+        'Move-PS5Item'
+        'Send-PS5Item'
+        'Receive-PS5Item'
+        'Send-PS5Folder'
+        'Get-PS5Log'
+        'Send-PS5Elf'
+        'Invoke-PS5Payload'
+        'Get-PS5Process'
+        'Stop-PS5Process'
+        'Invoke-PS5SsmCommand'
+        'Watch-PS5Boot'
+        'Invoke-PS5LateLoad'
+        'Watch-PS5Install'
+        'Watch-PS5GlintStream'
+    )
+    CmdletsToExport   = @()
+    VariablesToExport = @()
+    AliasesToExport   = @()
+    PrivateData       = @{
+        PSData = @{
+            Tags         = @('ps5', 'jailbreak', 'ftp', 'payloads')
+            ProjectUri  = 'https://github.com/Saupernova13/ps5-tools'
+        }
+    }
+}
