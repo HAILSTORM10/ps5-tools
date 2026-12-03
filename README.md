@@ -11,9 +11,32 @@ Console layout, payload ports and the failure modes behind the install flows bel
 Every script reads the console address from `PS5_HOST`, or takes `-HostAddr`:
 
 ```powershell
-setx PS5_HOST 192.168.x.y      # new shells only
-.\find-ps5.ps1                 # don't know the address? scans the local /24
+setx PS5_HOST 192.168.x.y                    # LAN address, new shells only
+setx PS5_HOST_FALLBACK raavivi-ps5.<tailnet>.ts.net   # tailscale name, optional (see below)
+.\find-ps5.ps1                              # don't know the address? probes the fallback, then scans the local /24
 ```
+
+### Remote access (tailscale)
+
+`tailscale.elf` is in the console's autoload profiles, so after the jailbreak the
+console joins the tailnet (`raavivi-ps5`, reachable wherever it is - travel, hotel
+WiFi, a phone hotspot). With `PS5_HOST_FALLBACK` set to its MagicDNS name, every
+script probes `PS5_HOST` first (zero overhead at home) and falls back to the
+tailnet address when the console is not on the LAN. The name resolves through
+public DNS, so this works even without MagicDNS enabled locally.
+
+- The jailbreak itself is always done at the TV wherever the console is; after
+  that, FTP, pldmgr, elfldr, klog and Glint (:7231 in a browser) all work remotely.
+- `-HostAddr` still wins over everything and is never probed.
+- An offline console fails the probes, so unreachable runs take a few extra
+  seconds before the error.
+- Hotel WiFi with a captive portal can block the tailnet: fall back to a phone
+  hotspot (the phone is on the tailnet anyway).
+- The console's tailscale node key expires - re-auth `tailscale.elf` on the
+  console when it does (currently 2027-04-23).
+- The crash-recovery pollers (`flash-autoload`, `watch-boot-stability`,
+  `inject-after-settle`, `monitor-pkgmgr-install`) probe both addresses too, so a
+  crash-looping console can be recovered remotely.
 
 ## Scripts
 
@@ -24,7 +47,7 @@ setx PS5_HOST 192.168.x.y      # new shells only
 | `ps5-logs.ps1` | Read a console log over FTP with `-Pattern`/`-Context`/`-Tail`/`-SaveTo`; `-List` shows known logs; `-Live` streams klogsrv (:3232) | `.\ps5-logs.ps1 -Log kernel -Pattern 'cd0.*SCSI sense' -Tail 5` |
 | `ps5-ssm.ps1` | SystemStateManager command on :9112 (`STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`) | `.\ps5-ssm.ps1 -Command EJECT` |
 | `ps5-payload.ps1` | Send a payload `.elf` to elfldr on :9021 (no reboot) | `.\ps5-payload.ps1 -File .\payloads\SystemStateManager.elf` |
-| `find-ps5.ps1` | Scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
+| `find-ps5.ps1` | Probe known hosts (`PS5_HOST_FALLBACK`, e.g. the tailscale name), then scan a /24 for ports 2121/1337/21 | `.\find-ps5.ps1 -Subnet 10.0.0` |
 | `flash-autoload.ps1` | Flash pldmgr's `AUTOLOAD_LIST` in the brief pre-crash window of a boot that is crash-looping; `-List` defaults to the daily profile | `.\flash-autoload.ps1 -List 'kstuff.elf,...'` |
 | `watch-boot-stability.ps1` | Verdict watcher for a payload-chain experiment: waits for the current session to power off, then STABLE/CRASHED on the next boot's crash window | `.\watch-boot-stability.ps1 -StableSeconds 150` |
 | `inject-after-settle.ps1` | Wait for the chain to settle, load a payload by pldmgr name, then measure the crash window (the late-load experiment pattern) | `.\inject-after-settle.ps1 -Payload kstuff-1.15-12.60-dr-stable-mod-by-mrk.elf` |
@@ -110,6 +133,10 @@ where to remount from. Image titles are read-only mounts by default (`mount_read
 ## ftpsrv quirks
 
 - **Raw sockets, not `FtpWebRequest`:** the .NET client mis-parses subpaths on ftpsrv.
+- **PASV data connections always dial the control-connection host:** ftpsrv advertises
+  the IP of the interface it is bound to, which is unreachable when connected over
+  tailscale, so the client ignores the advertised IP (curl `--ftp-skip-pasv-ip`
+  semantics).
 - **`PASS` gets `502`:** ftpsrv logs you in on `USER`. This is normal.
 - **`MKD` on an existing directory is `550 File exists`**, and `SIZE` on a directory is a block
   count, so directory checks go through `CWD`.
