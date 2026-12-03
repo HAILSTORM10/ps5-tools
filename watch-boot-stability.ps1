@@ -8,22 +8,29 @@
 # Usage: arm it, then power-cycle + jailbreak. The crash window on this console
 # has been ~20-40 s for bad payload chains; 150 s of continuous uptime is a pass.
 param(
-    [string]$HostAddr = $env:PS5_HOST,
+    [string]$HostAddr = '',   # default: PS5_HOST, then PS5_HOST_FALLBACK (tailscale name)
     [int]$StableSeconds = 150,
     [int]$TimeoutMinutes = 25
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $HostAddr) { throw "No -HostAddr and no PS5_HOST set" }
+# An explicit -HostAddr is used as given; otherwise every known address is probed,
+# so the boot is caught whether the console is on the LAN or over tailscale.
+$targets = @()
+if ($HostAddr) { $targets += $HostAddr }
+else { $targets += @($env:PS5_HOST, $env:PS5_HOST_FALLBACK) | Where-Object { $_ } | Select-Object -Unique }
+if ($targets.Count -eq 0) { throw "No -HostAddr, no PS5_HOST and no PS5_HOST_FALLBACK set" }
 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 
 function Test-Up {
-    $c = New-Object System.Net.Sockets.TcpClient
-    try {
-        $iar = $c.BeginConnect($HostAddr, 8084, $null, $null)
-        if ($iar.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { return $true }
-        return $false
-    } catch { return $false } finally { $c.Close() }
+    foreach ($t in $targets) {
+        $c = New-Object System.Net.Sockets.TcpClient
+        try {
+            $iar = $c.BeginConnect($t, 8084, $null, $null)
+            if ($iar.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { return $true }
+        } catch { } finally { $c.Close() }
+    }
+    return $false
 }
 
 Write-Output "phase 0: waiting for current session to power off (pldmgr to go down)..."
