@@ -1,10 +1,41 @@
 # Shared helpers for the ps5-tools scripts. Dot-source: . "$PSScriptRoot\lib\Ps5Ftp.ps1"
 # Raw-socket FTP client for ftpsrv on a jailbroken PS5 (.NET FtpWebRequest mis-parses subpaths).
 
-function Resolve-Ps5Host([string]$HostAddr) {
-    if ($HostAddr) { return $HostAddr }
-    if ($env:PS5_HOST) { return $env:PS5_HOST }
-    throw "No console address. Set the PS5_HOST environment variable (setx PS5_HOST <ip>), pass -HostAddr, or run find-ps5.ps1 to locate it."
+# Ordered console addresses. An explicit -HostAddr always wins and is never probed;
+# otherwise PS5_HOST (LAN) first, then PS5_HOST_FALLBACK (e.g. the console's tailscale
+# MagicDNS name, reachable wherever the console is - tailscale.elf is in every autoload
+# profile, so the tailnet route exists after the jailbreak on any network).
+function Get-Ps5HostCandidates([string]$HostAddr) {
+    if ($HostAddr) { return @($HostAddr) }
+    $c = @(@($env:PS5_HOST, $env:PS5_HOST_FALLBACK) | Where-Object { $_ } | Select-Object -Unique)
+    if ($c.Count -eq 0) {
+        throw "No console address. Set the PS5_HOST environment variable (setx PS5_HOST <ip>), optionally PS5_HOST_FALLBACK (tailscale name), pass -HostAddr, or run find-ps5.ps1 to locate it."
+    }
+    return $c
+}
+
+# True when a TCP port answers within the timeout. Silent on failure.
+function Test-Ps5Port([string]$HostAddr, [int]$Port, [int]$TimeoutMs = 3000) {
+    $c = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $c.ConnectAsync($HostAddr, $Port)
+        if ($task.Wait($TimeoutMs) -and $c.Connected) { return $true }
+    } catch { } finally { $c.Close() }
+    return $false
+}
+
+# With more than one candidate (PS5_HOST + PS5_HOST_FALLBACK), probe them in order on
+# ProbePort (ftpsrv :2121 is in every autoload profile) and return the first that
+# answers, so the same scripts work on the LAN and over tailscale. Nothing answering:
+# return the primary so the caller's real connect produces the error. One candidate
+# (explicit -HostAddr, or no fallback set) returns immediately, unchanged behavior.
+function Resolve-Ps5Host([string]$HostAddr, [int]$ProbePort = 2121) {
+    # @( ) keeps a single candidate an array: a bare string would make $cands[0]
+    # character-index ('192.168.0.244' -> '1') instead of returning the host.
+    $cands = @(Get-Ps5HostCandidates $HostAddr)
+    if ($cands.Count -eq 1) { return $cands[0] }
+    foreach ($c in $cands) { if (Test-Ps5Port $c $ProbePort) { return $c } }
+    return $cands[0]
 }
 
 # TcpClient.Connect has no timeout and hangs ~21 s on an absent host.
@@ -60,7 +91,7 @@ function Get-RemoteSize([string]$Remote) {
 }
 
 function Connect-Ps5Ftp([string]$HostAddr, [int]$Port = 2121, [string]$Password = '') {
-    $script:FtpHost = Resolve-Ps5Host $HostAddr
+    $script:FtpHost = Resolve-Ps5Host $HostAddr $Port
     $script:FtpClient = New-TcpConnection $script:FtpHost $Port
     $script:FtpClient.ReceiveTimeout = 30000
     $script:FtpClient.SendTimeout = 30000
@@ -89,8 +120,11 @@ function Open-Data {
     $pasv = Send-Cmd "PASV"
     if ($pasv -notmatch '\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)') { throw "PASV failed: $pasv" }
     $ip = "$($matches[1]).$($matches[2]).$($matches[3]).$($matches[4])"
-    # some servers advertise 0.0.0.0 or an internal address; the control host is always reachable
-    if ($ip -eq '0.0.0.0' -or $ip.StartsWith('127.')) { $ip = $script:FtpHost }
+    # ftpsrv advertises the IP of the interface it is bound to. That address is
+    # unreachable when the control connection came in over tailscale, so always dial
+    # the data channel back to the control-connection host (curl --ftp-skip-pasv-ip
+    # semantics); the control host is always a valid route to the same listener.
+    $ip = $script:FtpHost
     $dport = [int]$matches[5] * 256 + [int]$matches[6]
     $d = New-TcpConnection $ip $dport
     $d.ReceiveTimeout = 60000

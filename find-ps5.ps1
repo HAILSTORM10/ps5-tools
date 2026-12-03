@@ -1,10 +1,28 @@
-# Scan a /24 for open PS5 FTP ports to find the console after a network change.
+# Find the console after a network change: probe known hosts (PS5_HOST_FALLBACK, e.g.
+# the tailscale name - reachable wherever the console is), then scan a /24 for open
+# PS5 FTP ports.
 param(
     [string]$Subnet = '',   # first three octets, e.g. 10.0.0; default: the default-route interface's
+    [string[]]$ExtraHosts = @(),   # names/IPs to probe first; default: PS5_HOST_FALLBACK if set
     [int[]]$Ports = @(2121, 1337, 21),
     [int]$TimeoutMs = 700
 )
 $ErrorActionPreference = 'Stop'
+
+$found = @()
+if (-not $ExtraHosts -and $env:PS5_HOST_FALLBACK) { $ExtraHosts = @($env:PS5_HOST_FALLBACK) }
+if ($ExtraHosts.Count -gt 0) {
+    Write-Output "Probing known hosts first: $(($ExtraHosts | Select-Object -Unique) -join ', ')"
+    foreach ($h in ($ExtraHosts | Select-Object -Unique)) {
+        foreach ($p in $Ports) {
+            $c = New-Object System.Net.Sockets.TcpClient
+            try {
+                $t = $c.ConnectAsync($h, $p)
+                if ($t.Wait($TimeoutMs) -and $c.Connected) { $found += "${h}:$p" }
+            } catch { } finally { $c.Close() }
+        }
+    }
+}
 
 if (-not $Subnet) {
     # effective metric = route metric + interface metric; VPN adapters can also own a default route
@@ -48,5 +66,8 @@ foreach ($j in $jobs) {
     $j.PS.Dispose()
 }
 $pool.Close()
-if ($found.Count -eq 0) { Write-Output "Nothing found. Is the console on, and is ftpsrv in autoload?" }
+if ($found.Count -eq 0) {
+    $hint = if ($ExtraHosts.Count -gt 0) { " (fallback hosts and the /24 scan)" } else { "" }
+    Write-Output "Nothing found$hint. Is the console on, and is ftpsrv in autoload?"
+}
 else { $found | Sort-Object -Unique }
