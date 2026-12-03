@@ -9,8 +9,8 @@ observations marked *observed* come from hands-on testing rather than upstream d
 | Payload | Port | Notes |
 |---|---|---|
 | ftpsrv | 2121 | FTP server. Logs in on `USER`; `PASS` answers `502`. See the quirks in the README. |
-| elfldr | 9021 | Raw ELF over TCP, then half-close. `ps5-payload.ps1` implements it. |
-| klogsrv | 3232 | Kernel log stream; serves one client. `ps5-logs.ps1 -Live`. |
+| elfldr | 9021 | Raw ELF over TCP, then half-close. `Send-PS5Elf` implements it. |
+| klogsrv | 3232 | Kernel log stream; serves one client. `Get-PS5Log -Live`. |
 | SystemStateManager | 9112 | `STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT`. Not autoloaded. |
 | ShadowMountPlus | 10101 | Local HTTP API, bound to `127.0.0.1` — only reachable on the console. |
 | Orbit Store service | 34177 | Started by `orbit_store.elf`. |
@@ -65,7 +65,7 @@ while the payload is down.
 - **Recovery is a payload restart, not a reboot:**
 
   ```powershell
-  .\ps5-payload.ps1 -File <ShadowMountPlus_1.7-beta5fix1.elf>
+  Invoke-PS5Elf -File <ShadowMountPlus_1.7-beta5fix1.elf>
   ```
 
   On startup it removes stale mount links, cleans the old mount directory, remounts and installs
