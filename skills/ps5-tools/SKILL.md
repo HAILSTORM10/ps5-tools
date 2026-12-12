@@ -42,6 +42,7 @@ Do not hard-code an address in scripts, docs or commits.
 | `Invoke-PS5Payload` | `Invoke-PS5Payload -Name vi-patch.elf` (payload already on the console, via pldmgr) |
 | `Get-PS5Save` / `Receive-PS5Save` / `Dismount-PS5Save` | `Get-PS5Save -TitleId PPSA38500`; `Receive-PS5Save -TitleId PPSA38500 -Destination D:\PS5-Saves` (mounts the PFS image through garlic-savemgr :8082, downloads decrypted, verifies sizes, unmounts); `Dismount-PS5Save` clears a stale mount |
 | `Install-PS5Gta6Save` / `Test-PS5Gta6Save` | `Install-PS5Gta6Save -Path D:\PS5-Saves\GTA6 -Destination $saves -WhatIf` converts an export and installs it into the PC game; `Test-PS5Gta6Save -Path $saves` lists slots the load menu would hide |
+| `Send-PS5Gta6Save` | `Send-PS5Gta6Save -Path $saves -WhatIf` writes PC GTA VI saves back into the PS5 save images (backs up the raw images, verifies by read-back); `-Slot SARC0015,SARC0003` limits it |
 | `Get-PS5Autoload` / `Set-PS5Autoload` | `Set-PS5Autoload -AutoloadList @('kstuff.elf','ftpsrv_v0.21.1.elf')`; add `-WaitMinutes 30` to flash through a crash-loop window |
 | `Get-PS5Process` / `Stop-PS5Process` | find a pid, kill a wedged payload or a port clash |
 | `Invoke-PS5SsmCommand` | `Invoke-PS5SsmCommand -Command EJECT` (STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT) |
@@ -103,6 +104,17 @@ then again without `-WhatIf` (it zips the PC saves into the export folder first)
 missing from the in-game load menu means a bad header checksum: run
 `Test-PS5Gta6Save -Path <saves dir>` (`Listed = False` is hidden). Never hand-build or
 copy the `v1/1` header blob, and never install the PS5 `Player` profile.
+
+### GTA VI saves back to the PS5
+
+Close the game on the PS5 (the savemgr payload must be loaded), then
+`Send-PS5Gta6Save -Path $saves -WhatIf`, then again without it; `-Slot SARC0015,SARC0003`
+limits it. Each slot is converted from ASAV v2 back to the console's v1 and written into
+its image (`SARCnnnn` to `sdimg_SAVEDATASARCnnnn`, the autosave `SARC0015` to
+`sdimg_sce_sdmemory\memory.dat`, zero-padded to the fixed file size). The raw images are
+backed up over FTP first (`-BackupPath`, default `Documents\PS5-Saves\<TitleId>\console-backup-<date>`),
+each write is read back and compared, and `Player` / `SettingsProfileSettings` are never sent.
+A slot with no image on the console is `NoConsoleSlot`.
 
 ## Crash recovery
 

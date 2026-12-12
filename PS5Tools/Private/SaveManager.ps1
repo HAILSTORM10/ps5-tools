@@ -178,3 +178,23 @@ function Resolve-PS5SaveDestinationPath {
     $path = Join-Path (Join-Path $Root $SaveName) $relative
     return $path
 }
+
+function Send-PS5SaveFile {
+    # Uploads a local file over a file inside the mounted image. The payload answers
+    # {"ok":true,"name":..,"size":N}; anything else, or a wrong size, is a failed write.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ComputerName,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+
+    $expected = (Get-Item -LiteralPath $Path).Length
+    $raw = Send-PS5HttpFile -ComputerName $ComputerName -Port 8082 -File $Path `
+        -Path ('/api/upload_file?name=' + [uri]::EscapeDataString($Name))
+    if ($null -eq $raw) { throw "Upload of '$Name' to ${ComputerName}:8082 failed (no answer)." }
+    $reply = $raw | ConvertFrom-Json
+    if (-not $reply.ok -or [int64]$reply.size -ne $expected) {
+        throw "Upload of '$Name' was not accepted (expected $expected bytes): $raw"
+    }
+}

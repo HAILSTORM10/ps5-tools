@@ -188,17 +188,54 @@ function Test-PS5Gta6AsavFile {
     $true
 }
 
-function ConvertTo-PS5Gta6V2Save {
-    # Console ASAV v1 -> PC v2: new version, header checksum and tag; the ciphertext is never touched.
-    param([Parameter(Mandatory = $true)][byte[]]$Bytes)
+function ConvertTo-PS5Gta6Save {
+    # Sets the ASAV version, header checksum and tag; the ciphertext is never touched.
+    # Output is exactly `Stored` bytes (trailing junk dropped).
+    param([Parameter(Mandatory = $true)][byte[]]$Bytes, [Parameter(Mandatory = $true)][uint32]$Version)
     $hd = Get-PS5Gta6AsavHeader -Bytes $Bytes
     $bodyLength = [int]$hd.Stored - $script:Gta6TagSize
     $out = New-Object byte[] $hd.Stored
     [System.Array]::Copy($Bytes, 0, $out, 0, $bodyLength)
-    Set-PS5Gta6U32 $out 0x04 2
+    Set-PS5Gta6U32 $out 0x04 $Version
     Set-PS5Gta6U32 $out 0x160 (Get-PS5Gta6AsavChecksum -Bytes $out)
     [System.Array]::Copy((Get-PS5Gta6SaveTag -Bytes $out -Count $bodyLength), 0, $out, $bodyLength, $script:Gta6TagSize)
     , $out
+}
+
+function ConvertTo-PS5Gta6V2Save {
+    # Console ASAV v1 -> PC v2.
+    param([Parameter(Mandatory = $true)][byte[]]$Bytes)
+    ConvertTo-PS5Gta6Save -Bytes $Bytes -Version 2
+}
+
+function ConvertTo-PS5Gta6V1Save {
+    # PC ASAV v2 -> console v1.
+    param([Parameter(Mandatory = $true)][byte[]]$Bytes)
+    ConvertTo-PS5Gta6Save -Bytes $Bytes -Version 1
+}
+
+function Get-PS5Gta6ConsoleTarget {
+    # PC slot name -> the console save image and file inside it; $null for slots that never go to the console.
+    # The autosave file (memory.dat) is fixed-size: callers pad to the console's current size.
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if ($Name -eq 'SARC0015') {
+        return [pscustomobject]@{ Save = 'sdimg_sce_sdmemory'; File = 'memory.dat'; FixedSize = $true }
+    }
+    if ($Name -match '^SARC(00(0\d|1[0-4]))$') {
+        return [pscustomobject]@{ Save = "sdimg_SAVEDATA$Name"; File = $Name; FixedSize = $false }
+    }
+}
+
+function Get-PS5Gta6ConsoleBuffer {
+    # The exact bytes of the console file: the v1 save, zero-padded to the fixed size when the file has one.
+    param([Parameter(Mandatory = $true)][byte[]]$Save, [int64]$FixedSize = 0)
+    if ($FixedSize -le 0) { return , $Save }
+    if ($Save.Length -gt $FixedSize) {
+        throw "The save is $($Save.Length) bytes but the console file is fixed at $FixedSize; refusing to write."
+    }
+    $buf = New-Object byte[] $FixedSize
+    [System.Array]::Copy($Save, 0, $buf, 0, $Save.Length)
+    , $buf
 }
 
 function Get-PS5Gta6SlotHeaderChecksum {

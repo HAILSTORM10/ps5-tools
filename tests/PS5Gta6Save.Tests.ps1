@@ -211,3 +211,174 @@ Describe 'Test-PS5Gta6Save' {
         ($rows | Where-Object Container -like 'SARC0015~*').Listed | Should -BeTrue
     }
 }
+
+Describe 'ASAV v1 conversion' {
+    It 'round-trips v2 -> v1 -> v2 and v1 -> v2 -> v1 byte-identically' {
+        $raw = New-FakeAsav -Title 'Behind on Payments'
+        InModuleScope PS5Tools -Parameters @{ raw = $raw } {
+            param($raw)
+            $v1 = [byte[]]$raw[0..(0x170 + 4096 + 32 - 1)]   # the fake's junk tail is not part of the save
+            $v2 = ConvertTo-PS5Gta6V2Save -Bytes $v1
+            $back = ConvertTo-PS5Gta6V1Save -Bytes $v2
+            (Get-PS5Gta6AsavHeader -Bytes $back).Version | Should -Be 1
+            Test-PS5Gta6AsavFile -Bytes $back | Should -BeTrue
+            [System.Convert]::ToBase64String($back) | Should -Be ([System.Convert]::ToBase64String($v1))
+            [System.Convert]::ToBase64String((ConvertTo-PS5Gta6V2Save -Bytes $back)) | Should -Be ([System.Convert]::ToBase64String($v2))
+        }
+    }
+}
+
+Describe 'GTA VI console mapping' {
+    It 'maps slots to console images and files, and refuses everything else' {
+        InModuleScope PS5Tools {
+            $a = Get-PS5Gta6ConsoleTarget -Name 'SARC0015'
+            $a.Save | Should -Be 'sdimg_sce_sdmemory'; $a.File | Should -Be 'memory.dat'; $a.FixedSize | Should -BeTrue
+            $b = Get-PS5Gta6ConsoleTarget -Name 'SARC0003'
+            $b.Save | Should -Be 'sdimg_SAVEDATASARC0003'; $b.File | Should -Be 'SARC0003'; $b.FixedSize | Should -BeFalse
+            Get-PS5Gta6ConsoleTarget -Name 'SARC0014' | Should -Not -BeNullOrEmpty
+            Get-PS5Gta6ConsoleTarget -Name 'SARC0016' | Should -BeNullOrEmpty
+            Get-PS5Gta6ConsoleTarget -Name 'Player' | Should -BeNullOrEmpty
+            Get-PS5Gta6ConsoleTarget -Name 'SettingsProfileSettings' | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'zero-pads to the fixed size and refuses a save that is too large' {
+        InModuleScope PS5Tools {
+            $save = [byte[]](1..10)
+            $buf = Get-PS5Gta6ConsoleBuffer -Save $save -FixedSize 16
+            $buf.Length | Should -Be 16
+            ($buf[0..9] -join ',') | Should -Be ($save -join ',')
+            ($buf[10..15] | Measure-Object -Sum).Sum | Should -Be 0
+            { Get-PS5Gta6ConsoleBuffer -Save $save -FixedSize 8 } | Should -Throw '*refusing to write*'
+            (Get-PS5Gta6ConsoleBuffer -Save $save).Length | Should -Be 10
+        }
+    }
+}
+
+Describe 'Send-PS5Gta6Save' {
+    BeforeEach {
+        $script:pc = Join-Path $TestDrive ('pc' + [guid]::NewGuid().ToString('N'))
+        $script:backup = Join-Path $TestDrive ('bk' + [guid]::NewGuid().ToString('N'))
+        $names = @{}
+        foreach ($n in 'SARC0003', 'SARC0015', 'Player', 'SettingsProfileSettings') {
+            $names[$n] = InModuleScope PS5Tools -Parameters @{ n = $n } { param($n) Get-PS5Gta6ContainerName -Name $n }
+        }
+        $script:v1 = @{}
+        $seed = 10
+        foreach ($n in 'SARC0003', 'SARC0015', 'Player', 'SettingsProfileSettings') {
+            $seed++
+            $v1 = New-FakeAsav -Title "Mission $n" -Seed $seed
+            $v1 = $v1[0..(0x170 + 4096 + 32 - 1)]
+            $v2 = InModuleScope PS5Tools -Parameters @{ b = [byte[]]$v1 } { param($b) ConvertTo-PS5Gta6V2Save -Bytes $b }
+            $script:v1[$n] = [byte[]]$v1
+            $dir = Join-Path $script:pc "$($names[$n])\v2"
+            $null = New-Item -ItemType Directory -Path $dir -Force
+            [System.IO.File]::WriteAllBytes((Join-Path $dir '0'), $v2)
+        }
+        # console state: image -> file -> bytes
+        $global:Gta6Con = @{
+            Uploads = @(); Unmounts = 0; Mounts = 0; Mounted = $null; FailUpload = $false
+            Files = @{
+                'sdimg_SAVEDATASARC0003' = @{ 'SARC0003' = [byte[]](1, 2, 3) }
+                'sdimg_sce_sdmemory'     = @{ 'memory.dat' = (New-Object byte[] 2097152) }
+            }
+        }
+        $records = @(
+            [pscustomobject]@{ Index = 4; TitleId = 'PPSA38500'; SaveName = 'sdimg_SAVEDATASARC0003'; UserId = 'u1'; IsBackup = $false }
+            [pscustomobject]@{ Index = 9; TitleId = 'PPSA38500'; SaveName = 'sdimg_sce_sdmemory'; UserId = 'u1'; IsBackup = $false }
+        )
+        $global:Gta6Records = $records
+        Mock Resolve-PS5Host -ModuleName PS5Tools { '10.0.0.5' }
+        Mock Get-PS5Save -ModuleName PS5Tools { $global:Gta6Records }
+        Mock Receive-PS5Item -ModuleName PS5Tools { [System.IO.File]::WriteAllBytes($Local, [byte[]](9, 9, 9)) }
+        Mock Mount-PS5SaveRecord -ModuleName PS5Tools {
+            $rec = $global:Gta6Records | Where-Object Index -eq $Index
+            $global:Gta6Con.Mounts++
+            $global:Gta6Con.Mounted = $rec.SaveName
+            [pscustomobject]@{ Files = @($global:Gta6Con.Files[$rec.SaveName].GetEnumerator() | ForEach-Object {
+                [pscustomobject]@{ Name = $_.Key; IsDirectory = $false; Size = [int64]$_.Value.Length } }) }
+        }
+        Mock Receive-PS5SaveFile -ModuleName PS5Tools {
+            [System.IO.File]::WriteAllBytes($Destination, [byte[]]$global:Gta6Con.Files[$global:Gta6Con.Mounted][$Name])
+            [int64]1
+        }
+        Mock Send-PS5SaveFile -ModuleName PS5Tools {
+            $global:Gta6Con.Uploads += $Name
+            if ($global:Gta6Con.FailUpload) { throw 'upload failed' }
+            $global:Gta6Con.Files[$global:Gta6Con.Mounted][$Name] = [System.IO.File]::ReadAllBytes($Path)
+        }
+        Mock Dismount-PS5SaveRecord -ModuleName PS5Tools { $global:Gta6Con.Unmounts++ }
+    }
+    AfterAll { Remove-Variable -Name Gta6Con, Gta6Records -Scope Global -ErrorAction SilentlyContinue }
+
+    It 'writes SARC0003 and the padded autosave, never Player or settings' {
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -BackupPath $script:backup -Confirm:$false)
+        $rows.Count | Should -Be 2
+        ($rows | ForEach-Object Status | Sort-Object -Unique) | Should -Be 'Written'
+        ($rows | Where-Object Name -eq 'SARC0015').ConsoleSave | Should -Be 'sdimg_sce_sdmemory'
+        ($rows | Where-Object Name -eq 'SARC0015').ConsoleFile | Should -Be 'memory.dat'
+        ($rows | Where-Object Name -eq 'SARC0003').ConsoleFile | Should -Be 'SARC0003'
+        $global:Gta6Con.Uploads.Count | Should -Be 2
+        $global:Gta6Con.Uploads | Should -Contain 'SARC0003'
+        $global:Gta6Con.Uploads | Should -Contain 'memory.dat'
+        $sarc = [byte[]]$global:Gta6Con.Files['sdimg_SAVEDATASARC0003']['SARC0003']
+        [System.Convert]::ToBase64String($sarc) | Should -Be ([System.Convert]::ToBase64String($script:v1['SARC0003']))
+        $mem = [byte[]]$global:Gta6Con.Files['sdimg_sce_sdmemory']['memory.dat']
+        $mem.Length | Should -Be 2097152
+        [System.Convert]::ToBase64String($mem, 0, $script:v1['SARC0015'].Length) | Should -Be ([System.Convert]::ToBase64String($script:v1['SARC0015']))
+        $global:Gta6Con.Unmounts | Should -Be 4   # write mount + the re-mount that checks the copy-back
+        Test-Path -LiteralPath (Join-Path $script:backup 'sdimg_SAVEDATASARC0003') | Should -BeTrue
+        Should -Invoke Receive-PS5Item -ModuleName PS5Tools -Times 2 -ParameterFilter {
+            $Remote -like '/user/home/u1/savedata_prospero/PPSA38500/sdimg_*' }
+    }
+
+    It 'honours -Slot' {
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -Slot SARC0015 -BackupPath $script:backup -Confirm:$false)
+        $rows.Count | Should -Be 1
+        $rows[0].Name | Should -Be 'SARC0015'
+    }
+
+    It 'makes no mount, upload or backup call under -WhatIf' {
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -BackupPath $script:backup -WhatIf)
+        ($rows | ForEach-Object Status | Sort-Object -Unique) | Should -Be 'WouldWrite'
+        Should -Invoke Mount-PS5SaveRecord -ModuleName PS5Tools -Times 0
+        Should -Invoke Send-PS5SaveFile -ModuleName PS5Tools -Times 0
+        Should -Invoke Receive-PS5Item -ModuleName PS5Tools -Times 0
+        Should -Invoke Dismount-PS5SaveRecord -ModuleName PS5Tools -Times 0
+    }
+
+    It 'reports Unchanged and uploads nothing when the console already matches' {
+        $global:Gta6Con.Files['sdimg_SAVEDATASARC0003']['SARC0003'] = $script:v1['SARC0003']
+        $mem = New-Object byte[] 2097152
+        [System.Array]::Copy($script:v1['SARC0015'], 0, $mem, 0, $script:v1['SARC0015'].Length)
+        $global:Gta6Con.Files['sdimg_sce_sdmemory']['memory.dat'] = $mem
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -BackupPath $script:backup -Confirm:$false)
+        ($rows | ForEach-Object Status | Sort-Object -Unique) | Should -Be 'Unchanged'
+        Should -Invoke Send-PS5SaveFile -ModuleName PS5Tools -Times 0
+        $global:Gta6Con.Unmounts | Should -Be 2
+    }
+
+    It 'unmounts even when the upload throws' {
+        $global:Gta6Con.FailUpload = $true
+        { Send-PS5Gta6Save -Path $script:pc -Slot SARC0003 -BackupPath $script:backup -Confirm:$false } | Should -Throw '*upload failed*'
+        $global:Gta6Con.Mounts | Should -Be 1
+        $global:Gta6Con.Unmounts | Should -Be 1
+    }
+
+    It 'reports NoConsoleSlot when the console has no such image' {
+        $global:Gta6Records = @($global:Gta6Records | Where-Object SaveName -ne 'sdimg_SAVEDATASARC0003')
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -BackupPath $script:backup -Confirm:$false)
+        ($rows | Where-Object Name -eq 'SARC0003').Status | Should -Be 'NoConsoleSlot'
+        ($rows | Where-Object Name -eq 'SARC0015').Status | Should -Be 'Written'
+    }
+
+    It 'reports Invalid for a tampered PC save and sends nothing for it' {
+        $f = Get-ChildItem -LiteralPath $script:pc -Directory | Where-Object Name -like 'SARC0003~*'
+        $p = Join-Path $f.FullName 'v2\0'
+        $b = [System.IO.File]::ReadAllBytes($p); $b[0x200] = $b[0x200] -bxor 1
+        [System.IO.File]::WriteAllBytes($p, $b)
+        $rows = @(Send-PS5Gta6Save -Path $script:pc -BackupPath $script:backup -Confirm:$false)
+        ($rows | Where-Object Name -eq 'SARC0003').Status | Should -Be 'Invalid'
+        $global:Gta6Con.Uploads | Should -Be @('memory.dat')
+    }
+}
