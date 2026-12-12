@@ -326,7 +326,7 @@ Describe 'Send-PS5Gta6Save' {
         $mem = [byte[]]$global:Gta6Con.Files['sdimg_sce_sdmemory']['memory.dat']
         $mem.Length | Should -Be 2097152
         [System.Convert]::ToBase64String($mem, 0, $script:v1['SARC0015'].Length) | Should -Be ([System.Convert]::ToBase64String($script:v1['SARC0015']))
-        $global:Gta6Con.Unmounts | Should -Be 2
+        $global:Gta6Con.Unmounts | Should -Be 4   # write mount + the re-mount that checks the copy-back
         Test-Path -LiteralPath (Join-Path $script:backup 'sdimg_SAVEDATASARC0003') | Should -BeTrue
         Should -Invoke Receive-PS5Item -ModuleName PS5Tools -Times 2 -ParameterFilter {
             $Remote -like '/user/home/u1/savedata_prospero/PPSA38500/sdimg_*' }

@@ -147,6 +147,20 @@ Send-PS5Gta6Save -Path $saves -Slot SARC0015,SARC0003
                     } finally {
                         if ($mounted) { Dismount-PS5SaveRecord -ComputerName $target }
                     }
+
+                    # The unmount is what copies the image back over the original: read it again from there.
+                    $again = $null
+                    try {
+                        $again = Mount-PS5SaveRecord -ComputerName $target -Index $record.Index
+                        $final = Join-Path $temp ($row.ConsoleFile + '.final')
+                        $null = Receive-PS5SaveFile -ComputerName $target -Name $row.ConsoleFile -Destination $final
+                        if ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($final)) -ne [System.Convert]::ToBase64String($buffer)) {
+                            $row.Status = 'Invalid'
+                            throw "$($row.Name): the change did not persist after the unmount. Restore from $backupFile if the slot misbehaves."
+                        }
+                    } finally {
+                        if ($again) { Dismount-PS5SaveRecord -ComputerName $target }
+                    }
                 }
             } finally {
                 Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
