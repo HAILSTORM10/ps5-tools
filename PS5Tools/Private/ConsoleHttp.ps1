@@ -54,3 +54,26 @@ function Receive-PS5HttpFile {
     }
     return [int64]$output
 }
+
+function Send-PS5HttpFile {
+    # Binary POST of a local file as the raw request body (curl sets Content-Length from the file).
+    # Returns the response body, or $null when the request fails. `Expect:` is blanked because
+    # curl's 100-continue wait stalls against the payload's small HTTP server on multi-MB bodies.
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$ComputerName,
+        [Parameter(Mandatory = $true)][int]$Port,
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$File,
+        [int]$TimeoutSec = 120
+    )
+
+    $url = "http://${ComputerName}:${Port}${Path}"
+    $output = & curl.exe -s --max-time $TimeoutSec -X POST -H 'X-PLDMGR-Request: 1' -H 'Expect:' `
+        -H 'Content-Type: application/octet-stream' --data-binary "@$File" $url 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $output) {
+        Write-Verbose "HTTP POST $url failed (curl exit $LASTEXITCODE)"
+        return $null
+    }
+    return ($output -join "`n")
+}

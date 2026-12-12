@@ -60,6 +60,7 @@ tailscale node key expires - re-auth `tailscale.elf` at the TV when it does.
 | `Get-PS5Process` / `Stop-PS5Process` | pldmgr process list / kill by pid |
 | `Get-PS5Save` / `Receive-PS5Save` / `Dismount-PS5Save` | List save images, export one title's saves (mount through garlic-savemgr, download decrypted, verify every size), clear a stale mount |
 | `Install-PS5Gta6Save` / `Test-PS5Gta6Save` | Install an exported GTA VI save set into a PC runner (ASAV v1 to v2, slot headers built as the game writes them; `-WhatIf` first), and list slots the load menu would hide |
+| `Send-PS5Gta6Save` | The reverse: write PC GTA VI saves (v2 to v1) back into the PS5 save images through garlic-savemgr; backs up the raw images first, verifies by read-back; `-WhatIf` first, game closed on the PS5 |
 | `Invoke-PS5SsmCommand` | STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT on :9112 |
 | `Watch-PS5Boot` | Verdict watcher for an experiment boot: STABLE / CRASHED / TIMEOUT |
 | `Invoke-PS5LateLoad` | Wait for the chain to settle, inject a payload, measure the crash window |
@@ -143,6 +144,17 @@ and checksum; a wrong one hides the slot with no error (`Listed = False`). The
 commands write them as the game does and never touch `Player` or
 `SettingsProfileSettings`. The format is documented in
 `%USERPROFILE%\.ecosystem\ps5\saves.md`.
+
+### GTA VI saves back to the PS5
+
+Close the game on the PS5 (the savemgr payload must be loaded), then
+`Send-PS5Gta6Save -Path $saves -WhatIf`, then again without it; `-Slot SARC0015,SARC0003`
+limits it. Each slot is converted from ASAV v2 back to the console's v1 and written into
+its image (`SARCnnnn` to `sdimg_SAVEDATASARCnnnn`, the autosave `SARC0015` to
+`sdimg_sce_sdmemory\memory.dat`, zero-padded to the fixed file size). The raw images are
+backed up over FTP first (`-BackupPath`, default `Documents\PS5-Saves\<TitleId>\console-backup-<date>`),
+each write is read back and compared, and `Player` / `SettingsProfileSettings` are never sent.
+A slot with no image on the console is `NoConsoleSlot`.
 
 ## Tests
 
