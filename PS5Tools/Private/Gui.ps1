@@ -463,7 +463,7 @@ function Initialize-PS5GuiHandlers {
 
     # ---- Payloads
     $actions.PayloadBrowseButton = {
-        $file = Select-PS5GuiFile -Filter 'Payloads (*.elf;*.bin)|*.elf;*.bin|All files|*.*'
+        $file = Select-PS5GuiFile -Filter 'Payloads (*.elf)|*.elf|All files|*.*'
         if ($file) { $script:PS5Gui.PayloadFileBox.Text = $file[0] }
     }
     $actions.PayloadSendButton = {
@@ -644,6 +644,6 @@ function Close-PS5Gui {
 
     $g = $script:PS5Gui
     if ($g.Timer) { $g.Timer.Stop() }
-    if ($g.Job) { try { $g.Job.PS.Stop() } catch { } }
+    if ($g.Job) { try { [void]$g.Job.PS.BeginStop($null, $null) } catch { } }   # Stop() would block the close on a socket read
     if ($g.Runspace) { try { [void]$g.Runspace.CloseAsync() } catch { } }
 }

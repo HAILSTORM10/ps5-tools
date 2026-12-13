@@ -11,7 +11,7 @@ function Get-PS5KnownHosts {
     param()
 
     $saved = @()
-    try { $saved = @((Read-PS5Config).Hosts) } catch { }
+    try { $saved = @((Read-PS5Config).Hosts) } catch { Write-Warning $_.Exception.Message }
     return @(@($env:PS5_HOST, $env:PS5_HOST_FALLBACK) + $saved | Where-Object { $_ } | Select-Object -Unique)
 }
 
