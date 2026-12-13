@@ -120,7 +120,7 @@ Describe 'FTP protocol parsing' {
     Context 'Get-PS5FtpPasvEndpoint' {
         It 'parses the advertised host and port' {
             InModuleScope PS5Tools {
-                $endpoint = Get-PS5FtpPasvEndpoint '227 Entering Passive Mode (192,168,0,244,8,73).'
+                $endpoint = Get-PS5FtpPasvEndpoint '227 Entering Passive Mode (192,168,1,50,8,73).'
                 $endpoint.Host | Should -Be '192.168.1.50'
                 $endpoint.Port | Should -Be 2121
             }

@@ -61,7 +61,7 @@ Describe 'FTP session against the fake ftpsrv' {
                                 $p1 = [int][math]::Floor($DataPort / 256); $p2 = $DataPort % 256
                                 # deliberately advertises a host that is not the control host:
                                 # the session must dial the control-connection host instead
-                                $writer.WriteLine("227 Entering Passive Mode (192,168,0,244,$p1,$p2)")
+                                $writer.WriteLine("227 Entering Passive Mode (192,168,1,50,$p1,$p2)")
                                 continue
                             }
                             if ($line -match '^SIZE /data/missing') { $writer.WriteLine('213 18446744073709551615'); continue }
