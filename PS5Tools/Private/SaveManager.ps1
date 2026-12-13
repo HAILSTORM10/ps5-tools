@@ -68,7 +68,7 @@ function ConvertFrom-PS5SaveUserResponse {
 
 function Resolve-PS5SaveUserId {
     # Accepts either the uid the payload reports (1ea2f4da) or the profile name
-    # shown on the console (Raavivi), because both are what a person has at hand.
+    # shown on the console (Player1), because both are what a person has at hand.
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$ComputerName,

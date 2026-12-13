@@ -4,10 +4,12 @@ function Find-PS5Console {
 Finds the console: known addresses first, then a scan of the local /24.
 
 .DESCRIPTION
-Probes -ExtraHosts (defaulting to PS5_HOST_FALLBACK, the console's tailscale
-name - reachable wherever the console is) on the FTP ports, then scans a /24 for
-open PS5 ports. Returns 'host:port' strings. Do not hard-code an address
-anywhere: point PS5_HOST at what this command finds.
+Probes -ExtraHosts (defaulting to the known addresses: PS5_HOST, PS5_HOST_FALLBACK and
+the saved ones from Get-PS5Config) on the FTP ports, then scans a /24 for open
+PS5 ports. Returns 'host:port' strings, or a warning and nothing when the console
+is not found. With -Save, the hosts that answered on port 2121 (ftpsrv, the port
+the file commands use) are saved at the front of the settings file, so every
+command and the desktop UI find the console from then on.
 
 .PARAMETER Subnet
 First three octets to scan, e.g. 10.0.0. Default: the default-route interface's
@@ -17,22 +19,27 @@ subnet.
 Names or addresses probed before the scan. The /24 scan can never see a console
 on another network; the tailscale fallback can.
 
-.EXAMPLE
-Find-PS5Console
+.PARAMETER Save
+Save the hosts that answered on port 2121 to the settings file (see Set-PS5Config).
+A host seen only on port 21 or 1337 is never saved: it could be something else.
 
 .EXAMPLE
-Find-PS5Console -Subnet 10.0.0 -ExtraHosts 'raavivi-ps5.tailf7c6c7.ts.net'
+Find-PS5Console -Save
+
+.EXAMPLE
+Find-PS5Console -Subnet 10.0.0 -ExtraHosts 'my-ps5.example.ts.net'
 #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [string]$Subnet = '',
         [string[]]$ExtraHosts = @(),
+        [switch]$Save,
         [int[]]$Ports = @(2121, 1337, 21),
         [int]$TimeoutMs = 700
     )
 
     $found = @()
-    if (-not $ExtraHosts -and $env:PS5_HOST_FALLBACK) { $ExtraHosts = @($env:PS5_HOST_FALLBACK) }
+    if (-not $ExtraHosts) { $ExtraHosts = @(Get-PS5KnownHosts) }
     if ($ExtraHosts.Count -gt 0) {
         Write-Host "Probing known hosts first: $(($ExtraHosts | Select-Object -Unique) -join ', ')"
         foreach ($hostName in ($ExtraHosts | Select-Object -Unique)) {
@@ -88,7 +95,16 @@ Find-PS5Console -Subnet 10.0.0 -ExtraHosts 'raavivi-ps5.tailf7c6c7.ts.net'
 
     if ($found.Count -eq 0) {
         $hint = if ($ExtraHosts.Count -gt 0) { ' (fallback hosts and the /24 scan)' } else { '' }
-        return "Nothing found$hint. Is the console on, and is ftpsrv in autoload?"
+        Write-Warning "Nothing found$hint. Is the console on, and is ftpsrv in autoload?"
+        return
     }
-    return ($found | Sort-Object -Unique)
+    $found = @($found | Sort-Object -Unique)
+    if ($Save) {
+        $ftpHosts = @($found | Where-Object { $_ -like '*:2121' } | ForEach-Object { $_ -replace ':2121$', '' })
+        if ($ftpHosts.Count -gt 0 -and $PSCmdlet.ShouldProcess((Get-PS5ConfigPath), "Save console address(es): $($ftpHosts -join ', ')")) {
+            $null = Save-PS5FoundHosts -Found $ftpHosts
+            Write-Host "Saved $($ftpHosts -join ', ') to $(Get-PS5ConfigPath)"
+        }
+    }
+    return $found
 }

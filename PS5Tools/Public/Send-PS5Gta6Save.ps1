@@ -102,7 +102,7 @@ Send-PS5Gta6Save -Path $saves -Slot SARC0015,SARC0003
         $names = ($work | ForEach-Object { $_.Name }) -join ', '   # ForEach-Object <prop> would itself honour -WhatIf
         if ($PSCmdlet.ShouldProcess("$target ($names)",'Write GTA VI saves into the console save images')) {
             if (-not $BackupPath) {
-                $BackupPath = Join-Path $env:USERPROFILE ('Documents\PS5-Saves\{0}\console-backup-{1}' -f $TitleId, (Get-Date -Format 'yyyy-MM-dd_HHmm'))
+                $BackupPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) ('PS5-Saves\{0}\console-backup-{1}' -f $TitleId, (Get-Date -Format 'yyyy-MM-dd_HHmm'))
             }
             $backupRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BackupPath)
             $null = New-Item -ItemType Directory -Path $backupRoot -Force

@@ -15,7 +15,7 @@ The console's mounted image lives at /data/mount_sd while it is held.
 Dismount-PS5Save
 
 .EXAMPLE
-Dismount-PS5Save -ComputerName 192.168.0.244
+Dismount-PS5Save -ComputerName 192.168.1.50
 #>
     [CmdletBinding()]
     param(

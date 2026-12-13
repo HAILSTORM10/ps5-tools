@@ -36,3 +36,23 @@ function Select-PS5LogLines {
     }
     return $result.ToArray()
 }
+
+# The named logs Get-PS5Log knows, name -> remote path. The desktop UI fills its list from it.
+function Get-PS5LogCatalogue {
+    [CmdletBinding()]
+    param()
+
+    [ordered]@{
+        'kernel'           = '/data/PCSX2/disc-tiles/kernel-log.txt'
+        'boot'             = '/data/PCSX2/logs/boot.log'
+        'disc-auto'        = '/data/PCSX2/logs/disc-auto.log'
+        'disctile'         = '/data/PCSX2/disc-tiles/disctile.log'
+        'settings'         = '/data/PCSX2/logs/settings.log'
+        'installer'        = '/data/PCSX2/logs/installer.log'
+        'payload-init'     = '/data/PCSX2/logs/payload-init.log'
+        'shadowmount'      = '/data/shadowmount/debug.log'
+        'shadowmount-prev' = '/data/shadowmount/debug.log.1'
+        'etahen'           = '/data/etaHEN/etaHEN.log'
+        'klogsrv'          = '/data/klogsrv.log'
+    }
+}

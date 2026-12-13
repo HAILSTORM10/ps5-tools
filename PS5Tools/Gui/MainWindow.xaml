@@ -1,0 +1,286 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PS5 Tools" Width="980" Height="700" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="2,2"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="GroupBox">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="8"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#666666"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="5*" MinHeight="200"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="2*" MinHeight="90"/>
+        </Grid.RowDefinitions>
+
+        <!-- Connection status -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Button x:Name="ReconnectButton" DockPanel.Dock="Right" Content="Reconnect" Margin="8,0,0,0"/>
+            <Ellipse x:Name="StatusDot" Width="14" Height="14" Fill="Gray" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="StatusText" Text="Looking for your PS5..." VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </DockPanel>
+
+        <TabControl x:Name="MainTabs" Grid.Row="1">
+            <!-- Files -->
+            <TabItem Header="Files">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="Refresh" Margin="6,0,0,0"/>
+                        <Button x:Name="OpenButton" DockPanel.Dock="Right" Content="Open" Margin="6,0,0,0"/>
+                        <Button x:Name="UpButton" DockPanel.Dock="Left" Content="Up" Margin="0,0,6,0"/>
+                        <TextBox x:Name="PathBox" Text="/data"/>
+                    </DockPanel>
+                    <ListView x:Name="FilesList" Grid.Row="1" SelectionMode="Extended">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn Header="Name" Width="520" DisplayMemberBinding="{Binding Name}"/>
+                                <GridViewColumn Header="Size" Width="120" DisplayMemberBinding="{Binding SizeText}"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                    <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                        <Button x:Name="UploadFilesButton" Content="Upload files..." Margin="0,0,6,4"/>
+                        <Button x:Name="UploadFolderButton" Content="Upload folder..." Margin="0,0,6,4"/>
+                        <Button x:Name="DownloadButton" Content="Download..." Margin="0,0,6,4"/>
+                        <Button x:Name="NewFolderButton" Content="New folder..." Margin="0,0,6,4"/>
+                        <Button x:Name="RenameButton" Content="Rename / move..." Margin="0,0,6,4"/>
+                        <Button x:Name="DeleteButton" Content="Delete" Margin="0,0,6,4"/>
+                    </WrapPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Payloads -->
+            <TabItem Header="Payloads">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <GroupBox Header="Send a payload file">
+                            <DockPanel>
+                                <Button x:Name="PayloadSendButton" DockPanel.Dock="Right" Content="Send" Margin="6,0,0,0"/>
+                                <Button x:Name="PayloadBrowseButton" DockPanel.Dock="Right" Content="Browse..." Margin="6,0,0,0"/>
+                                <TextBox x:Name="PayloadFileBox"/>
+                            </DockPanel>
+                        </GroupBox>
+                        <GroupBox Header="Start an installed payload">
+                            <DockPanel>
+                                <Button x:Name="PayloadStartButton" DockPanel.Dock="Right" Content="Start" Margin="6,0,0,0"/>
+                                <Button x:Name="PayloadListRefreshButton" DockPanel.Dock="Right" Content="Refresh list" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="InstalledPayloadBox" IsEditable="True"/>
+                            </DockPanel>
+                        </GroupBox>
+                        <GroupBox Header="Running payloads">
+                            <StackPanel>
+                                <TextBox x:Name="ProcessesBox" IsReadOnly="True" Height="80" FontFamily="Consolas"
+                                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="ProcessesRefreshButton" Content="Refresh"/>
+                                    <TextBlock Text="Process id:" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                                    <TextBox x:Name="ProcessIdBox" Width="80" Margin="0,0,6,0"/>
+                                    <Button x:Name="ProcessStopButton" Content="Stop process"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Autoload (runs at every jailbreak)">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Text="One payload per line."/>
+                                <TextBox x:Name="AutoloadBox" AcceptsReturn="True" Height="70" FontFamily="Consolas"
+                                         VerticalScrollBarVisibility="Auto"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="AutoloadLoadButton" Content="Load"/>
+                                    <Button x:Name="AutoloadSaveButton" Content="Save"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Logs -->
+            <TabItem Header="Logs">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource Hint}"
+                               Text="Pick a log (or type a path starting with /), then Read. The text appears in Output below."/>
+                    <TextBlock Grid.Row="1" Text="Log:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                    <ComboBox x:Name="LogBox" Grid.Row="1" Grid.Column="1" IsEditable="True" Margin="0,0,0,6"/>
+                    <TextBlock Grid.Row="2" Text="Find:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                    <TextBox x:Name="LogPatternBox" Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"/>
+                    <TextBlock Grid.Row="3" Text="Last lines:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBox x:Name="LogTailBox" Text="200" Width="80"/>
+                        <TextBlock Text="(0 = all)" Style="{StaticResource Hint}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <WrapPanel Grid.Row="4" Grid.Column="1" Margin="0,6,0,0">
+                        <Button x:Name="LogReadButton" Content="Read"/>
+                        <Button x:Name="LogListButton" Content="List logs"/>
+                        <Button x:Name="LogLiveButton" Content="Live kernel log"/>
+                        <Button x:Name="LogSaveButton" Content="Save to file..."/>
+                    </WrapPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Saves -->
+            <TabItem Header="Saves">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="Needs the garlic-savemgr payload running (start it from Payloads)."/>
+                        <ListView x:Name="SavesList" Height="110" SelectionMode="Single">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="TitleId" Width="100" DisplayMemberBinding="{Binding TitleId}"/>
+                                    <GridViewColumn Header="TitleName" Width="260" DisplayMemberBinding="{Binding TitleName}"/>
+                                    <GridViewColumn Header="SaveName" Width="200" DisplayMemberBinding="{Binding SaveName}"/>
+                                    <GridViewColumn Header="Kind" Width="60" DisplayMemberBinding="{Binding Kind}"/>
+                                    <GridViewColumn Header="IsBackup" Width="70" DisplayMemberBinding="{Binding IsBackup}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,10">
+                            <Button x:Name="SavesListButton" Content="List saves"/>
+                            <Button x:Name="SavesExportButton" Content="Export selected..."/>
+                            <Button x:Name="SavesUnmountButton" Content="Unmount"/>
+                        </StackPanel>
+                        <GroupBox Header="GTA VI on PC">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Exported saves:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                <TextBox x:Name="GtaExportBox" Grid.Column="1" Margin="0,0,6,6"/>
+                                <Button x:Name="GtaExportBrowse" Grid.Column="2" Content="Browse..." Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="1" Text="PC save folder:" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                                <TextBox x:Name="GtaPcBox" Grid.Row="1" Grid.Column="1" Margin="0,0,6,6"/>
+                                <Button x:Name="GtaPcBrowse" Grid.Row="1" Grid.Column="2" Content="Browse..." Margin="0,0,0,6"/>
+                                <CheckBox x:Name="GtaPreviewCheck" Grid.Row="2" Grid.Column="1" Content="Preview only (change nothing)" Margin="0,0,0,6"/>
+                                <WrapPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2">
+                                    <Button x:Name="GtaCheckButton" Content="Check PC saves"/>
+                                    <Button x:Name="GtaInstallButton" Content="Install into PC"/>
+                                    <Button x:Name="GtaSendButton" Content="Send PC saves to PS5"/>
+                                </WrapPanel>
+                            </Grid>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Power -->
+            <TabItem Header="Power">
+                <StackPanel Margin="8">
+                    <TextBlock Style="{StaticResource Hint}" Text="Needs the SystemStateManager payload."/>
+                    <WrapPanel>
+                        <Button x:Name="PowerStatusButton" Content="Status"/>
+                        <Button x:Name="PowerRebootButton" Content="Reboot"/>
+                        <Button x:Name="PowerShutdownButton" Content="Shut down"/>
+                        <Button x:Name="PowerRestButton" Content="Rest mode"/>
+                        <Button x:Name="PowerEjectButton" Content="Eject disc"/>
+                    </WrapPanel>
+                </StackPanel>
+            </TabItem>
+
+            <!-- Advanced -->
+            <TabItem Header="Advanced">
+                <StackPanel Margin="8">
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="These keep running until they finish. Use Stop (below) to end one."/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Button x:Name="AdvBootButton" Content="Start" Margin="0,0,10,8"/>
+                        <TextBlock Grid.Column="1" Text="Watch boot: after a reboot, reports STABLE or CRASHED." VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        <Button x:Name="AdvInstallButton" Grid.Row="1" Content="Start" Margin="0,0,10,8"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Watch install: follows a PKG Manager install." VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        <Button x:Name="AdvLateLoadButton" Grid.Row="2" Content="Start" Margin="0,0,10,8"/>
+                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Text="Late-load a payload after boot. Payload name:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="AdvLateLoadBox" Width="200"/>
+                        </StackPanel>
+                        <Button x:Name="AdvGlintButton" Grid.Row="3" Content="Start" Margin="0,0,10,8"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Watch Glint stream: follows the Glint log." VerticalAlignment="Center" Margin="0,0,0,8"/>
+                    </Grid>
+                </StackPanel>
+            </TabItem>
+
+            <!-- Settings -->
+            <TabItem Header="Settings">
+                <StackPanel Margin="8">
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="Console addresses - tried in order, one per line. A LAN IP, a hostname or a Tailscale name all work."/>
+                    <TextBox x:Name="HostsBox" AcceptsReturn="True" Height="110" FontFamily="Consolas"
+                             VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock x:Name="EnvHostsText" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="Saved in:"/>
+                    <TextBox x:Name="ConfigPathText" IsReadOnly="True" BorderThickness="0" Background="Transparent" Margin="0,-6,0,10"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="FindButton" Content="Find on my network"/>
+                        <Button x:Name="SaveSettingsButton" Content="Save"/>
+                    </StackPanel>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="Transparent"/>
+
+        <!-- Output -->
+        <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,4">
+                <Button x:Name="ClearButton" DockPanel.Dock="Right" Content="Clear" Margin="6,0,0,0"/>
+                <Button x:Name="StopButton" DockPanel.Dock="Right" Content="Stop" IsEnabled="False"/>
+                <TextBlock Text="Output" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock x:Name="WorkingLabel" Text="Working..." Visibility="Collapsed" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBox x:Name="OutputBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" TextWrapping="NoWrap"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        </Grid>
+    </Grid>
+</Window>

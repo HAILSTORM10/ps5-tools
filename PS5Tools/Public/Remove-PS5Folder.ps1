@@ -66,18 +66,9 @@ if ($result.Problems) { $result.Problems }
             $current = $pending.Pop()
             $directories.Add($current)
 
-            foreach ($line in ($session.ListDirectory($current) -split "`r?`n")) {
-                # unix ls: "drwxrwxrwx 2 0 0 65536 Oct 18 14:02 name"; "total N" never matches
-                if ($line -notmatch '^([d-])[rwxstST-]{9}') { continue }
-                $isDirectory = $Matches[1] -eq 'd'
-
-                $fields = $line -split '\s+', 9
-                if ($fields.Count -lt 9) { continue }
-                $name = $fields[8]
-                if ($name -eq '.' -or $name -eq '..') { continue }
-
-                $child = "$current/$name"
-                if ($isDirectory) { $pending.Push($child); continue }
+            foreach ($entry in (ConvertFrom-PS5FtpListing -Listing $session.ListDirectory($current))) {
+                $child = "$current/$($entry.Name)"
+                if ($entry.IsDirectory) { $pending.Push($child); continue }
 
                 $null = $session.Invoke("DELE $child")
                 if ($session.LastCode -ge 400) {

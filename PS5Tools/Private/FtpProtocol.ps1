@@ -66,3 +66,25 @@ function ConvertFrom-PS5FtpSizeReply {
     if ($value -eq '18446744073709551615') { return -1 }
     return [long]$value
 }
+
+# Parses unix-style LIST output ("drwxrwxrwx 2 0 0 65536 Oct 18 14:02 name") into
+# Name, IsDirectory and Size objects. Skips ".", "..", "total N", short lines and
+# anything that is not a plain file or directory (symlinks).
+function ConvertFrom-PS5FtpListing {
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Listing = '')
+
+    foreach ($line in ($Listing -split "`r?`n")) {
+        if ($line -notmatch '^([d-])[rwxstST-]{9}') { continue }
+        $isDirectory = $Matches[1] -eq 'd'
+
+        $fields = $line -split '\s+', 9
+        if ($fields.Count -lt 9) { continue }
+        $name = $fields[8]
+        if ($name -eq '.' -or $name -eq '..') { continue }
+
+        $size = 0L
+        $null = [long]::TryParse($fields[4], [ref]$size)
+        [pscustomobject]@{ Name = $name; IsDirectory = $isDirectory; Size = $size }
+    }
+}
