@@ -34,6 +34,10 @@ agent can do all of this in the desktop app: `PS5Tools.cmd` in the repo root, or
 
 | Command | Example |
 |---|---|
+| `Resolve-PS5Console` | `$ps5 = Resolve-PS5Console` - the address that answers on 2121 now; rescans the LAN and saves the hit when none does; nothing (plus a warning) when the console is off |
+| `Find-PS5Console` | `Find-PS5Console -Save` - known hosts, then a /24 scan; returns `host:port` strings, or a warning and nothing |
+| `Get-PS5Config` / `Set-PS5Config` | `Get-PS5Config` (saved hosts, env hosts, file path); `Set-PS5Config -Hosts <addr1>, <addr2>` |
+| `Show-PS5Gui` | Opens the desktop app for a person (needs `powershell -STA`); agents use the commands instead |
 | `Get-PS5ChildItem` | `Get-PS5ChildItem -Remote /data/homebrew` |
 | `Get-PS5Item` | `(Get-PS5Item -Remote /data/shadowmount/debug.log).Size` |
 | `Send-PS5Item` / `Receive-PS5Item` | `Send-PS5Item -Local G:\Game.iso -Remote /data/games/Game.iso`; `Receive-PS5Item -Remote /user/app/PPSA00000/eboot.bin -Local .\eboot.bin -DisableSelfDecryption` |
