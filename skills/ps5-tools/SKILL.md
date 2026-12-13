@@ -15,17 +15,20 @@ Import-Module $HOME\Documents\github\ps5-tools\PS5Tools
 ## Addressing
 
 Every command takes an optional `-ComputerName`, used exactly as given, never
-probed. When omitted, `PS5_HOST` (LAN) is probed first, then `PS5_HOST_FALLBACK`
-(the console's tailscale name), and the first address that answers wins - so the
-same commands work wherever the console physically is.
+probed. When omitted, `PS5_HOST`, then `PS5_HOST_FALLBACK`, then the hosts in the
+shared settings file (`%APPDATA%\PS5Tools\config.json`) are probed, and the first
+address that answers wins - so the same commands work on the LAN or over a tailnet.
+With nothing set, the first command scans the local network and saves what it finds.
 
 ```powershell
-setx PS5_HOST 192.168.x.y                              # new shells only
-setx PS5_HOST_FALLBACK raavivi-ps5.<tailnet>.ts.net    # optional, enables remote
-Find-PS5Console                                          # fallback probe + /24 scan
+Resolve-PS5Console                         # the address in use now; rescans the LAN if none answers
+Find-PS5Console -Save                      # known hosts + /24 scan, saves what answers on 2121
+Set-PS5Config -Hosts <lan-ip>, <tailnet-name>   # tried in order; Get-PS5Config shows them
 ```
 
-Do not hard-code an address in scripts, docs or commits.
+Do not hard-code an address in scripts, docs or commits. A person without an
+agent can do all of this in the desktop app: `PS5Tools.cmd` in the repo root, or
+`Show-PS5Gui` from `powershell -STA`.
 
 ## Commands
 
