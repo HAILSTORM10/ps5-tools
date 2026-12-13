@@ -14,7 +14,7 @@ Local file path.
 Remote destination path.
 
 .EXAMPLE
-Send-PS5Item -Local G:\Emulation\roms\ps2\Game.iso -Remote /data/PCSX2/games/Game.iso
+Send-PS5Item -Local C:\Games\Game.iso -Remote /data/PCSX2/games/Game.iso
 #>
     [CmdletBinding()]
     param(

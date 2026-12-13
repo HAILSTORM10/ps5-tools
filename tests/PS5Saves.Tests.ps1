@@ -198,25 +198,25 @@ Describe 'Save user resolution' {
 
     It 'maps a profile name to its uid' {
         Mock -ModuleName PS5Tools Invoke-PS5SaveManagerApi {
-            '{"users":[{"id":"1ea2f4da","name":"Raavivi"},{"id":"1ea2f4db","name":"Test"}]}'
+            '{"users":[{"id":"1ea2f4da","name":"Player1"},{"id":"1ea2f4db","name":"Test"}]}'
         }
         InModuleScope PS5Tools {
-            Resolve-PS5SaveUserId -ComputerName 'ps5.test' -User 'Raavivi' | Should -Be '1ea2f4da'
+            Resolve-PS5SaveUserId -ComputerName 'ps5.test' -User 'Player1' | Should -Be '1ea2f4da'
         }
     }
 
     It 'accepts a uid as given' {
-        Mock -ModuleName PS5Tools Invoke-PS5SaveManagerApi { '{"users":[{"id":"1ea2f4da","name":"Raavivi"}]}' }
+        Mock -ModuleName PS5Tools Invoke-PS5SaveManagerApi { '{"users":[{"id":"1ea2f4da","name":"Player1"}]}' }
         InModuleScope PS5Tools {
             Resolve-PS5SaveUserId -ComputerName 'ps5.test' -User '1ea2f4da' | Should -Be '1ea2f4da'
         }
     }
 
     It 'lists the known users when the name does not match' {
-        Mock -ModuleName PS5Tools Invoke-PS5SaveManagerApi { '{"users":[{"id":"1ea2f4da","name":"Raavivi"}]}' }
+        Mock -ModuleName PS5Tools Invoke-PS5SaveManagerApi { '{"users":[{"id":"1ea2f4da","name":"Player1"}]}' }
         InModuleScope PS5Tools {
             { Resolve-PS5SaveUserId -ComputerName 'ps5.test' -User 'NoSuchUser' } |
-                Should -Throw '*Raavivi (1ea2f4da)*'
+                Should -Throw '*Player1 (1ea2f4da)*'
         }
     }
 }

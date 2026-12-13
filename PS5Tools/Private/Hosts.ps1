@@ -1,8 +1,19 @@
 # Console address resolution.
 #
 # Candidates in priority order: an explicit -ComputerName always wins and is never
-# probed; otherwise PS5_HOST (the LAN address) first, then PS5_HOST_FALLBACK (the
-# console's tailscale MagicDNS name, reachable wherever the console physically is).
+# probed; otherwise the known hosts (PS5_HOST, PS5_HOST_FALLBACK, then the addresses
+# saved in the settings file); with none of those, the local network is scanned once
+# and what is found is saved. Any address works: a LAN IP, a hostname, a Tailscale name.
+
+# PS5_HOST, PS5_HOST_FALLBACK, then the settings file. Never throws, never scans.
+function Get-PS5KnownHosts {
+    [CmdletBinding()]
+    param()
+
+    $saved = @()
+    try { $saved = @((Read-PS5Config).Hosts) } catch { }
+    return @(@($env:PS5_HOST, $env:PS5_HOST_FALLBACK) + $saved | Where-Object { $_ } | Select-Object -Unique)
+}
 
 function Get-PS5HostCandidates {
     [CmdletBinding()]
@@ -10,10 +21,14 @@ function Get-PS5HostCandidates {
 
     if ($ComputerName) { return @($ComputerName) }
 
-    $candidates = @(@($env:PS5_HOST, $env:PS5_HOST_FALLBACK) |
-        Where-Object { $_ } | Select-Object -Unique)
+    $candidates = @(Get-PS5KnownHosts)
     if ($candidates.Count -eq 0) {
-        throw 'No console address. Set the PS5_HOST environment variable (LAN) and optionally PS5_HOST_FALLBACK (tailscale name), pass -ComputerName, or run Find-PS5Console to locate it.'
+        Write-Host 'No console address is set; scanning the local network...'
+        $candidates = @(@(Find-PS5Console -Ports 2121 -Save) | Where-Object { $_ } |
+            ForEach-Object { $_ -replace ':\d+$', '' } | Select-Object -Unique)
+    }
+    if ($candidates.Count -eq 0) {
+        throw 'No console address is set and none was found on the local network. Turn the console on and run the jailbreak with ftpsrv, or run Set-PS5Config -Hosts <address>, set PS5_HOST, or pass -ComputerName.'
     }
     return $candidates
 }
@@ -31,7 +46,7 @@ function Resolve-PS5Host {
     )
 
     # @() keeps a single candidate an array: a bare string would make [0]
-    # character-index ('192.168.0.244' -> '1') instead of returning the host.
+    # character-index ('192.168.1.50' -> '1') instead of returning the host.
     $candidates = @(Get-PS5HostCandidates $ComputerName)
     if ($candidates.Count -eq 1) { return $candidates[0] }
 

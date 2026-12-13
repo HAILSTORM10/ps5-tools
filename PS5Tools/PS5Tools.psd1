@@ -1,6 +1,6 @@
 @{
     RootModule        = 'PS5Tools.psm1'
-    ModuleVersion     = '1.4.0'
+    ModuleVersion     = '1.5.0'
     GUID              = 'a4d2f7c1-9e83-4b6a-bf5d-2c7e91d40843'
     Author            = 'RaaViVi'
     CompanyName       = 'Unknown'
@@ -9,6 +9,10 @@
     PowerShellVersion = '5.1'
     FunctionsToExport = @(
         'Find-PS5Console'
+        'Resolve-PS5Console'
+        'Get-PS5Config'
+        'Set-PS5Config'
+        'Show-PS5Gui'
         'Get-PS5Autoload'
         'Set-PS5Autoload'
         'Get-PS5ChildItem'

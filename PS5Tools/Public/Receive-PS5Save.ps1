@@ -24,7 +24,7 @@ player/settings images stay distinct.
 Receive-PS5Save -TitleId PPSA38500 -Destination D:\PS5-Saves\GTA6
 
 .EXAMPLE
-Receive-PS5Save -TitleId PPSA38500 -User Raavivi -IncludeBackup -Destination D:\PS5-Saves\GTA6
+Receive-PS5Save -TitleId PPSA38500 -User Player1 -IncludeBackup -Destination D:\PS5-Saves\GTA6
 
 .EXAMPLE
 Receive-PS5Save -TitleId PPSA38500 -Destination D:\PS5-Saves\GTA6 -WhatIf

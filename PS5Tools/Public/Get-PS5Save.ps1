@@ -14,13 +14,13 @@ that keeps several slots shows up as several records. Backups (the console's
 sce_bu_* copies) are hidden unless -IncludeBackup is passed.
 
 -User takes either the uid the payload reports (1ea2f4da) or the profile name
-on the console (Raavivi); -TitleId accepts wildcards.
+on the console (Player1); -TitleId accepts wildcards.
 
 .EXAMPLE
 Get-PS5Save -TitleId PPSA38500
 
 .EXAMPLE
-Get-PS5Save -User Raavivi -Kind ps5 | Format-Table TitleId, SaveName, IsBackup
+Get-PS5Save -User Player1 -Kind ps5 | Format-Table TitleId, SaveName, IsBackup
 
 .EXAMPLE
 Get-PS5Save -TitleId 'PPSA*' | Where-Object Kind -eq ps4

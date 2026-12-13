@@ -14,10 +14,14 @@ Describe 'Host resolution' {
         Import-Module $modulePath -Force
         $script:OldHost = $env:PS5_HOST
         $script:OldFallback = $env:PS5_HOST_FALLBACK
+        # Never read the real settings file.
+        $global:PS5TestMissingConfig = Join-Path $TestDrive 'no-such\config.json'
+        Mock -ModuleName PS5Tools Get-PS5ConfigPath { $global:PS5TestMissingConfig }
     }
     AfterAll {
         $env:PS5_HOST = $script:OldHost
         $env:PS5_HOST_FALLBACK = $script:OldFallback
+        Remove-Variable -Scope Global -Name PS5TestMissingConfig -ErrorAction SilentlyContinue
     }
 
     Context 'Get-PS5HostCandidates' {
@@ -27,22 +31,23 @@ Describe 'Host resolution' {
             }
         }
         It 'builds candidates from PS5_HOST then PS5_HOST_FALLBACK, deduplicated' {
-            $env:PS5_HOST = '192.168.0.244'
-            $env:PS5_HOST_FALLBACK = 'raavivi-ps5.tailf7c6c7.ts.net'
+            $env:PS5_HOST = '192.168.1.50'
+            $env:PS5_HOST_FALLBACK = 'my-ps5.example.ts.net'
             InModuleScope PS5Tools {
                 (Get-PS5HostCandidates -ComputerName '').Count | Should -Be 2
             }
         }
         It 'deduplicates identical env values' {
-            $env:PS5_HOST = '192.168.0.244'
-            $env:PS5_HOST_FALLBACK = '192.168.0.244'
+            $env:PS5_HOST = '192.168.1.50'
+            $env:PS5_HOST_FALLBACK = '192.168.1.50'
             InModuleScope PS5Tools {
-                (Get-PS5HostCandidates -ComputerName '') | Should -Be @('192.168.0.244')
+                (Get-PS5HostCandidates -ComputerName '') | Should -Be @('192.168.1.50')
             }
         }
         It 'throws when no address is configured at all' {
             $env:PS5_HOST = $null
             $env:PS5_HOST_FALLBACK = $null
+            Mock -ModuleName PS5Tools Find-PS5Console { }
             InModuleScope PS5Tools {
                 { Get-PS5HostCandidates -ComputerName '' } | Should -Throw 'No console address*'
             }
@@ -51,30 +56,30 @@ Describe 'Host resolution' {
 
     Context 'Resolve-PS5Host' {
         It 'a single candidate is returned without probing' {
-            $env:PS5_HOST = '192.168.0.244'
+            $env:PS5_HOST = '192.168.1.50'
             $env:PS5_HOST_FALLBACK = $null
             InModuleScope PS5Tools {
                 Resolve-PS5Host -ComputerName '' -Probe { param($h) throw 'probe must not run' } |
-                    Should -Be '192.168.0.244'
+                    Should -Be '192.168.1.50'
             }
         }
         It 'returns the first candidate whose probe answers' {
-            $env:PS5_HOST = '192.168.0.244'
-            $env:PS5_HOST_FALLBACK = 'raavivi-ps5.tailf7c6c7.ts.net'
+            $env:PS5_HOST = '192.168.1.50'
+            $env:PS5_HOST_FALLBACK = 'my-ps5.example.ts.net'
             # Pester 6 isolates InModuleScope from outer variables: hand the probe over as a global.
-            $global:FakeProbe = { param($h, $p, $t) $h -eq 'raavivi-ps5.tailf7c6c7.ts.net' }
+            $global:FakeProbe = { param($h, $p, $t) $h -eq 'my-ps5.example.ts.net' }
             InModuleScope PS5Tools {
                 Resolve-PS5Host -ComputerName '' -ProbePort 2121 -Probe $global:FakeProbe |
-                    Should -Be 'raavivi-ps5.tailf7c6c7.ts.net'
+                    Should -Be 'my-ps5.example.ts.net'
             }
             Remove-Variable -Scope Global -Name FakeProbe -ErrorAction SilentlyContinue
         }
         It 'falls back to the primary when nothing answers, so the real connect reports the error' {
-            $env:PS5_HOST = '192.168.0.244'
-            $env:PS5_HOST_FALLBACK = 'raavivi-ps5.tailf7c6c7.ts.net'
+            $env:PS5_HOST = '192.168.1.50'
+            $env:PS5_HOST_FALLBACK = 'my-ps5.example.ts.net'
             InModuleScope PS5Tools {
                 Resolve-PS5Host -ComputerName '' -Probe { param($h, $p, $t) $false } |
-                    Should -Be '192.168.0.244'
+                    Should -Be '192.168.1.50'
             }
         }
     }
@@ -116,7 +121,7 @@ Describe 'FTP protocol parsing' {
         It 'parses the advertised host and port' {
             InModuleScope PS5Tools {
                 $endpoint = Get-PS5FtpPasvEndpoint '227 Entering Passive Mode (192,168,0,244,8,73).'
-                $endpoint.Host | Should -Be '192.168.0.244'
+                $endpoint.Host | Should -Be '192.168.1.50'
                 $endpoint.Port | Should -Be 2121
             }
         }
