@@ -164,5 +164,5 @@ changes the console. State what you are about to run and confirm with the user
 first. While a test-family kstuff is active, full power-off only - rest mode
 panics the kernel.
 
-See [docs/ecosystem.md](../../docs/ecosystem.md) for the payload layout, ports
-and failure modes.
+The payload layout, ports, storage map and failure modes are documented in
+`%USERPROFILE%\.ecosystem\ps5\ps5.md` and `shadowmount.md` beside it.

@@ -128,7 +128,6 @@ PS5Tools/
     └── Gui.ps1          desktop app: background runner, handlers, pure helpers
 PS5Tools.cmd         double-click launcher for the desktop app
 tests/               Pester: pure functions + a scripted fake ftpsrv on loopback
-docs/ecosystem.md    console-side payload/ports/storage knowledge
 ```
 
 To add a command: create `PS5Tools/Public/<Verb>-PS5<Noun>.ps1` with one function
@@ -311,5 +310,5 @@ changes the console. State what you are about to run and confirm with the user
 first. Never put two kstuff builds in one autoload list, and while a test-family
 kstuff is active, full power-off only - rest mode panics the kernel.
 
-See [docs/ecosystem.md](docs/ecosystem.md) for the payload layout, ports and
-failure modes.
+The payload layout, ports, storage map and failure modes are documented in
+`%USERPROFILE%\.ecosystem\ps5\ps5.md` and `shadowmount.md` beside it.
