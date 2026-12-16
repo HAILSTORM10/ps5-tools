@@ -184,6 +184,11 @@ Describe 'Log filtering' {
             Select-PS5LogLines -Lines @('a', 'b', 'c', 'd') -Tail 2 | Should -Be @('c', 'd')
         }
     }
+    It 'accepts blank lines (the kernel log has them)' {
+        InModuleScope PS5Tools {
+            Select-PS5LogLines -Lines @('cd0 one', '', 'cd0 two') -Pattern 'cd0' | Should -Be @('cd0 one', 'cd0 two')
+        }
+    }
 }
 
 Describe 'ELF validation' {

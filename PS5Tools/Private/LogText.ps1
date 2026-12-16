@@ -4,7 +4,7 @@
 function Select-PS5LogLines {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Lines,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
         [string]$Pattern = '',
         [int]$Context = 0,
         [int]$Tail = 0
