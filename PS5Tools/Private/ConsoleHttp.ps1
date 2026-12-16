@@ -21,12 +21,17 @@ function Invoke-PS5ConsoleHttp {
     # guard: without the X-PLDMGR-Request marker (or a same-origin header) the
     # write is dropped, and some builds still answer "OK". Send it always.
     $arguments = @('-s', '--max-time', "$TimeoutSec", '-X', $Method, '-H', 'X-PLDMGR-Request: 1')
+    $bodyFile = $null
     if ($Body) {
-        $arguments += @('-H', 'Content-Type: application/json', '--data', $Body)
+        # From a file, never an argument: Windows PowerShell 5.1 strips the JSON's double quotes from native arguments.
+        $bodyFile = [IO.Path]::GetTempFileName()
+        [IO.File]::WriteAllText($bodyFile, $Body, (New-Object System.Text.UTF8Encoding $false))
+        $arguments += @('-H', 'Content-Type: application/json', '--data-binary', "@$bodyFile")
     }
     $arguments += $url
 
-    $output = & curl.exe @arguments 2>$null
+    try { $output = & curl.exe @arguments 2>$null }
+    finally { if ($bodyFile) { Remove-Item -LiteralPath $bodyFile -Force -ErrorAction SilentlyContinue } }
     if ($LASTEXITCODE -ne 0 -or -not $output) {
         Write-Verbose "HTTP $Method $url failed (curl exit $LASTEXITCODE)"
         return $null

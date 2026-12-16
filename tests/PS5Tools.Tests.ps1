@@ -248,4 +248,19 @@ Describe 'Autoload write verification' {
             Set-PS5PldmgrConfig -ComputerName 'console' -AutoloadList @('kstuff.elf', 'lpz_framegen.elf') | Should -Be 'OK'
         }
     }
+
+    It 'sends the JSON body to curl with its quotes intact' {
+        InModuleScope PS5Tools {
+            $script:sent = $null
+            Mock curl.exe {
+                $file = ($args | Where-Object { "$_" -like '@*' } | Select-Object -First 1).Substring(1)
+                $script:sent = [IO.File]::ReadAllText($file)
+                $global:LASTEXITCODE = 0
+                'OK'
+            }
+            $body = '{"AUTOLOAD_LIST":"kstuff.elf,PS5SXHelper.elf"}'
+            Invoke-PS5ConsoleHttp -ComputerName 'console' -Port 8084 -Method POST -Path '/set_config' -Body $body | Should -Be 'OK'
+            $script:sent | Should -BeExactly $body
+        }
+    }
 }
