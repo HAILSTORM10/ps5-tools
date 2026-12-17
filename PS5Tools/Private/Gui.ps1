@@ -268,10 +268,14 @@ function New-PS5GuiWindow {
     $reader = New-Object System.Xml.XmlNodeReader ([xml]$text)
     $window = [System.Windows.Markup.XamlReader]::Load($reader)
 
-    $script:PS5Gui = @{ Window = $window; Host = $null; Runspace = $null; Job = $null; Timer = $null; Started = $false; ListedPath = '/'; Actions = @{} }
+    $script:PS5Gui = @{
+        Window = $window; Host = $null; Runspace = $null; Job = $null; Timer = $null; Started = $false; ListedPath = '/'; Actions = @{}
+        AutoloadItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[string]'; PayloadsLoadedFor = $null
+    }
     foreach ($match in [regex]::Matches($text, 'x:Name="([^"]+)"')) {
         $script:PS5Gui[$match.Groups[1].Value] = $window.FindName($match.Groups[1].Value)
     }
+    $script:PS5Gui.AutoloadList.ItemsSource = $script:PS5Gui.AutoloadItems
     $script:PS5Gui.LogBox.ItemsSource = @((Get-PS5LogCatalogue).Keys)
     $script:PS5Gui.LogBox.SelectedIndex = 0
     return $window
@@ -291,6 +295,7 @@ function Set-PS5GuiStatus {
         $g.StatusDot.Fill = [System.Windows.Media.Brushes]::Firebrick
         $g.StatusText.Text = 'No PS5 found. Turn it on, run the jailbreak, then Reconnect, or add its address in Settings.'
     }
+    Set-PS5GuiPldmgrLink
 }
 
 function Connect-PS5Gui {
@@ -354,6 +359,167 @@ function Start-PS5GuiFileJob {
     [CmdletBinding()]
     param([object[]]$Steps)
     [void](Start-PS5GuiJob -Steps $Steps -OnDone { Update-PS5GuiFiles })
+}
+
+# ---- Payloads tab -----------------------------------------------------------
+
+# pldmgr and elfldr carry every payload command; stopping either cuts the GUI off
+# until the next jailbreak. pldmgr's own page refuses the same two.
+function Test-PS5ProtectedProcess {
+    [CmdletBinding()]
+    param([string]$Name)
+    return @('pldmgr.elf', 'elfldr.elf') -contains $Name
+}
+
+# Checks an autoload list before it is saved. Returns @{ Message; Blocking }
+# items: blocking ones stop the save, the rest are shown as warnings.
+function Test-PS5AutoloadList {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyCollection()][string[]]$AutoloadList = @(),
+        [AllowEmptyCollection()][string[]]$Installed = @()
+    )
+
+    $list = @($AutoloadList | Where-Object { $_ })
+    if ($list.Count -eq 0) {
+        return [pscustomobject]@{ Message = 'The autoload list is empty; add at least one payload.'; Blocking = $true }
+    }
+    $duplicates = @($list | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+    if ($duplicates.Count -gt 0) {
+        [pscustomobject]@{ Message = "Listed more than once: $($duplicates -join ', '). Remove the extra copy."; Blocking = $true }
+    }
+    $kstuff = @($list | Where-Object { $_ -match 'kstuff' })
+    if ($kstuff.Count -gt 1) {
+        [pscustomobject]@{ Message = "More than one kstuff build ($($kstuff -join ', ')). kstuff replaces, it does not stack: keep one."; Blocking = $true }
+    }
+    elseif ($kstuff.Count -eq 1 -and $list[0] -ne $kstuff[0]) {
+        [pscustomobject]@{ Message = "$($kstuff[0]) is not first. Nothing else launches properly until the kernel is patched."; Blocking = $false }
+    }
+    elseif ($kstuff.Count -eq 0) {
+        [pscustomobject]@{ Message = 'There is no kstuff in the list.'; Blocking = $false }
+    }
+    $real = @($Installed | Where-Object { $_ })
+    if ($real.Count -gt 0) {
+        $missing = @($list | Where-Object { $real -notcontains $_ })
+        if ($missing.Count -gt 0) {
+            [pscustomobject]@{ Message = "Not installed in Payload Manager: $($missing -join ', ')."; Blocking = $false }
+        }
+    }
+}
+
+function Set-PS5GuiPldmgrLink {
+    [CmdletBinding()]
+    param()
+
+    $g = $script:PS5Gui
+    if ($g.Host) {
+        $g.PldmgrLinkText.Text = Get-PS5PldmgrUrl -ComputerName $g.Host
+        $g.PldmgrLink.IsEnabled = $true
+    }
+    else {
+        $g.PldmgrLinkText.Text = '(connect to a PS5 first)'
+        $g.PldmgrLink.IsEnabled = $false
+    }
+}
+
+function Set-PS5GuiInstalled {
+    [CmdletBinding()]
+    param([object[]]$Payloads)
+    $script:PS5Gui.InstalledList.ItemsSource = @($Payloads | Sort-Object Name)
+}
+
+function Set-PS5GuiProcesses {
+    [CmdletBinding()]
+    param([object[]]$Processes)
+    $script:PS5Gui.ProcessesList.ItemsSource = @($Processes | ForEach-Object {
+        [pscustomobject]@{ Id = $_.Id; Name = $_.Name; MemoryText = ('{0:N1} MB' -f $_.MemoryMB) }
+    })
+}
+
+function Set-PS5GuiAutoloadItems {
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Names = @())
+    $items = $script:PS5Gui.AutoloadItems
+    $items.Clear()
+    foreach ($name in $Names) { if ($name) { $items.Add($name) } }
+}
+
+function Move-PS5GuiAutoloadItem {
+    [CmdletBinding()]
+    param([int]$Offset)
+
+    $g = $script:PS5Gui
+    $index = $g.AutoloadList.SelectedIndex
+    if ($index -lt 0) { Add-PS5GuiOutput 'Select a payload in the autoload list first.'; return }
+    $target = $index + $Offset
+    if ($target -lt 0 -or $target -ge $g.AutoloadItems.Count) { return }
+    $g.AutoloadItems.Move($index, $target)
+    $g.AutoloadList.SelectedIndex = $target
+    $g.AutoloadList.ScrollIntoView($g.AutoloadList.SelectedItem)
+}
+
+function Get-PS5GuiProcessStep {
+    [CmdletBinding()]
+    param()
+    $parameters = @{}
+    if ($script:PS5Gui.ProcessesAllCheck.IsChecked) { $parameters.All = $true }
+    return @{ Command = 'Get-PS5Process'; Parameters = $parameters }
+}
+
+function Split-PS5GuiPayloadResults {
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Results = @())
+
+    $split = @{ Payloads = @(); Processes = @(); Autoload = @() }
+    foreach ($item in $Results) {
+        if ($null -eq $item) { continue }
+        $base = $item.PSObject.BaseObject
+        if ($base -is [string]) { $split.Autoload += $base }
+        elseif ($item.PSObject.Properties['Path']) { $split.Payloads += $item }
+        elseif ($item.PSObject.Properties['Id']) { $split.Processes += $item }
+    }
+    return $split
+}
+
+# Installed, running and autoload in one job. The three results are told apart
+# by shape: payloads have a Path, processes an Id, autoload entries are strings.
+function Update-PS5GuiPayloads {
+    [CmdletBinding()]
+    param()
+
+    $steps = @(
+        @{ Command = 'Get-PS5Payload'; Parameters = @{} }
+        (Get-PS5GuiProcessStep)
+        @{ Command = 'Get-PS5Autoload'; Parameters = @{} }
+    )
+    $started = Start-PS5GuiJob -Quiet -Steps $steps -OnDone {
+        param($all, $ok)
+        $split = Split-PS5GuiPayloadResults @($all)
+        $payloads = $split.Payloads; $processes = $split.Processes; $autoload = $split.Autoload
+        if ($payloads.Count -gt 0 -or $ok) { Set-PS5GuiInstalled $payloads }
+        if ($processes.Count -gt 0 -or $ok) { Set-PS5GuiProcesses $processes }
+        if ($autoload.Count -gt 0 -or $ok) { Set-PS5GuiAutoloadItems $autoload }
+        Add-PS5GuiOutput "Installed: $($payloads.Count). Running: $($processes.Count). In autoload: $($autoload.Count)."
+    }
+    if ($started) { $script:PS5Gui.PayloadsLoadedFor = $script:PS5Gui.Host }
+}
+
+function Update-PS5GuiProcesses {
+    [CmdletBinding()]
+    param()
+    [void](Start-PS5GuiJob -Quiet -Steps @(Get-PS5GuiProcessStep) -OnDone {
+        param($all, $ok)
+        if ($ok) { Set-PS5GuiProcesses @($all) }
+    })
+}
+
+function Update-PS5GuiAutoload {
+    [CmdletBinding()]
+    param()
+    [void](Start-PS5GuiJob -Quiet -Steps @(@{ Command = 'Get-PS5Autoload'; Parameters = @{} }) -OnDone {
+        param($all, $ok)
+        if ($ok) { Set-PS5GuiAutoloadItems @($all | ForEach-Object { "$_" }) }
+    })
 }
 
 function Get-PS5GuiLogParameters {
@@ -471,43 +637,65 @@ function Initialize-PS5GuiHandlers {
         if (-not $file) { Add-PS5GuiOutput 'Choose a payload file first.'; return }
         [void](Start-PS5GuiJob -Steps @(@{ Command = 'Send-PS5Elf'; Parameters = @{ File = $file } }))
     }
-    $actions.PayloadListRefreshButton = {
-        [void](Start-PS5GuiJob -Quiet -Steps @(@{ Command = 'Get-PS5ChildItem'; Parameters = @{ Remote = '/data/pldmgr/payloads' } }) -OnDone {
-            param($all, $ok)
-            if (-not $ok) { return }
-            $names = @(ConvertFrom-PS5FtpListing -Listing ((@($all | ForEach-Object { "$_" })) -join "`n") |
-                Where-Object { -not $_.IsDirectory } | ForEach-Object Name)
-            $script:PS5Gui.InstalledPayloadBox.ItemsSource = $names
-        })
+    $actions.PayloadsRefreshButton = { Update-PS5GuiPayloads }
+    $actions.PldmgrLink_Navigate = {
+        $g = $script:PS5Gui
+        if (-not $g.Host) { Add-PS5GuiOutput 'No PS5 is connected.'; return }
+        $url = Get-PS5PldmgrUrl -ComputerName $g.Host
+        Add-PS5GuiOutput "Opening $url"
+        Start-Process $url
     }
     $actions.PayloadStartButton = {
-        $name = $script:PS5Gui.InstalledPayloadBox.Text.Trim()
-        if (-not $name) { Add-PS5GuiOutput 'Choose or type a payload name first.'; return }
-        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Invoke-PS5Payload'; Parameters = @{ Name = $name } }))
-    }
-    $actions.ProcessesRefreshButton = {
-        [void](Start-PS5GuiJob -Quiet -Steps @(@{ Command = 'Get-PS5Process'; Parameters = @{} }) -OnDone {
+        $item = $script:PS5Gui.InstalledList.SelectedItem
+        if (-not $item) { Add-PS5GuiOutput 'Select an installed payload first.'; return }
+        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Invoke-PS5Payload'; Parameters = @{ Name = $item.Name } }) -OnDone {
             param($all, $ok)
-            $script:PS5Gui.ProcessesBox.Text = (@($all | ForEach-Object { "$_" })) -join "`r`n"
+            if ($ok) { Update-PS5GuiProcesses }
         })
     }
+    $actions.ProcessesRefreshButton = { Update-PS5GuiProcesses }
+    $actions.ProcessesAllCheck_Changed = { Update-PS5GuiProcesses }
     $actions.ProcessStopButton = {
-        $processId = 0
-        if (-not [int]::TryParse($script:PS5Gui.ProcessIdBox.Text.Trim(), [ref]$processId)) { Add-PS5GuiOutput 'Type the process id (a number) first.'; return }
-        if (-not (Confirm-PS5Gui "Stop process $processId on the PS5?")) { return }
-        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Stop-PS5Process'; Parameters = @{ Id = $processId } }))
+        $item = $script:PS5Gui.ProcessesList.SelectedItem
+        if (-not $item) { Add-PS5GuiOutput 'Select a running process first.'; return }
+        if (Test-PS5ProtectedProcess $item.Name) {
+            Add-PS5GuiOutput "$($item.Name) cannot be stopped from here: PS5 Tools needs it to talk to the console."
+            return
+        }
+        if (-not (Confirm-PS5Gui "Stop $($item.Name) (process $($item.Id)) on the PS5?")) { return }
+        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Stop-PS5Process'; Parameters = @{ Id = [int]$item.Id } }) -OnDone { Update-PS5GuiProcesses })
     }
-    $actions.AutoloadLoadButton = {
-        [void](Start-PS5GuiJob -Quiet -Steps @(@{ Command = 'Get-PS5Autoload'; Parameters = @{} }) -OnDone {
-            param($all, $ok)
-            if ($ok) { $script:PS5Gui.AutoloadBox.Text = (@($all | ForEach-Object { "$_" })) -join "`r`n" }
-        })
+    $actions.AutoloadAddButton = {
+        $g = $script:PS5Gui
+        $item = $g.InstalledList.SelectedItem
+        if (-not $item) { Add-PS5GuiOutput 'Select an installed payload first.'; return }
+        if ($g.AutoloadItems.Contains($item.Name)) { Add-PS5GuiOutput "$($item.Name) is already in the autoload list."; return }
+        $g.AutoloadItems.Add($item.Name)
+        $g.AutoloadList.SelectedIndex = $g.AutoloadItems.Count - 1
+        Add-PS5GuiOutput "Added $($item.Name) to the end of the list. Press Save to PS5 to keep it."
     }
+    $actions.AutoloadUpButton = { Move-PS5GuiAutoloadItem -1 }
+    $actions.AutoloadDownButton = { Move-PS5GuiAutoloadItem 1 }
+    $actions.AutoloadRemoveButton = {
+        $g = $script:PS5Gui
+        $index = $g.AutoloadList.SelectedIndex
+        if ($index -lt 0) { Add-PS5GuiOutput 'Select a payload in the autoload list first.'; return }
+        $g.AutoloadItems.RemoveAt($index)
+        if ($g.AutoloadItems.Count -gt 0) { $g.AutoloadList.SelectedIndex = [Math]::Min($index, $g.AutoloadItems.Count - 1) }
+    }
+    $actions.AutoloadLoadButton = { Update-PS5GuiAutoload }
     $actions.AutoloadSaveButton = {
-        $lines = @($script:PS5Gui.AutoloadBox.Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        if ($lines.Count -eq 0) { Add-PS5GuiOutput 'The autoload list is empty; add at least one payload.'; return }
-        if (-not (Confirm-PS5Gui "Save this autoload list on the PS5?`n`n$($lines -join "`n")")) { return }
-        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Set-PS5Autoload'; Parameters = @{ AutoloadList = $lines } }))
+        $g = $script:PS5Gui
+        $lines = @($g.AutoloadItems)
+        $installed = @($g.InstalledList.ItemsSource | ForEach-Object Name)
+        $problems = @(Test-PS5AutoloadList -AutoloadList $lines -Installed $installed)
+        $blocking = @($problems | Where-Object Blocking)
+        if ($blocking.Count -gt 0) { foreach ($p in $blocking) { Add-PS5GuiOutput $p.Message }; return }
+        $text = "Save this autoload order on the PS5?`n`n" + (($lines | ForEach-Object -Begin { $n = 0 } -Process { $n++; "$n. $_" }) -join "`n")
+        foreach ($p in $problems) { $text += "`n`nWarning: $($p.Message)" }
+        $text += "`n`nIt takes effect after the next power-cycle and jailbreak."
+        if (-not (Confirm-PS5Gui $text)) { return }
+        [void](Start-PS5GuiJob -Steps @(@{ Command = 'Set-PS5Autoload'; Parameters = @{ AutoloadList = $lines } }) -OnDone { Update-PS5GuiAutoload })
     }
 
     # ---- Logs
@@ -630,6 +818,21 @@ function Initialize-PS5GuiHandlers {
     $g.Window.Add_ContentRendered({ Invoke-PS5GuiAction 'Window_Rendered' })
     $g.PathBox.Add_KeyDown({ param($sender, $e) if ($e.Key -eq 'Return') { Invoke-PS5GuiAction 'PathBox_Enter' } })
     $g.FilesList.Add_MouseDoubleClick({ Invoke-PS5GuiAction 'FilesList_DoubleClick' })
+    $g.PldmgrLink.Add_Click({ Invoke-PS5GuiAction 'PldmgrLink_Navigate' })
+    $g.ProcessesAllCheck.Add_Click({ Invoke-PS5GuiAction 'ProcessesAllCheck_Changed' })
+    $g.InstalledList.Add_MouseDoubleClick({ Invoke-PS5GuiAction 'PayloadStartButton' })
+    # First visit to Payloads for a console fills the tab. SelectionChanged bubbles up
+    # from the lists inside the tabs too, so only the TabControl's own change counts.
+    $actions.MainTabs_SelectionChanged = {
+        $g = $script:PS5Gui
+        if ($g.MainTabs.SelectedItem -eq $g.PayloadsTab -and $g.Host -and $g.PayloadsLoadedFor -ne $g.Host -and -not $g.Job) {
+            Update-PS5GuiPayloads
+        }
+    }
+    $g.MainTabs.Add_SelectionChanged({
+        param($sender, $e)
+        if ($e.OriginalSource -eq $sender) { Invoke-PS5GuiAction 'MainTabs_SelectionChanged' }
+    })
 
     $actions.Timer_Tick = { Update-PS5GuiJob }
     $g.Timer = New-Object System.Windows.Threading.DispatcherTimer

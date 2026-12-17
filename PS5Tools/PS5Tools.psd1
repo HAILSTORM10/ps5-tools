@@ -27,6 +27,7 @@
         'Get-PS5Log'
         'Send-PS5Elf'
         'Invoke-PS5Payload'
+        'Get-PS5Payload'
         'Get-PS5Process'
         'Stop-PS5Process'
         'Get-PS5Save'

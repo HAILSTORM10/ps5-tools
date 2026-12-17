@@ -71,9 +71,16 @@
             </TabItem>
 
             <!-- Payloads -->
-            <TabItem Header="Payloads">
+            <TabItem x:Name="PayloadsTab" Header="Payloads">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="8">
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="PayloadsRefreshButton" DockPanel.Dock="Right" Content="Refresh all" Margin="6,0,0,0"/>
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">
+                                <Run Text="Payload Manager's own page:"/>
+                                <Hyperlink x:Name="PldmgrLink" IsEnabled="False"><Run x:Name="PldmgrLinkText" Text="(connect to a PS5 first)"/></Hyperlink>
+                            </TextBlock>
+                        </DockPanel>
                         <GroupBox Header="Send a payload file">
                             <DockPanel>
                                 <Button x:Name="PayloadSendButton" DockPanel.Dock="Right" Content="Send" Margin="6,0,0,0"/>
@@ -81,33 +88,52 @@
                                 <TextBox x:Name="PayloadFileBox"/>
                             </DockPanel>
                         </GroupBox>
-                        <GroupBox Header="Start an installed payload">
-                            <DockPanel>
-                                <Button x:Name="PayloadStartButton" DockPanel.Dock="Right" Content="Start" Margin="6,0,0,0"/>
-                                <Button x:Name="PayloadListRefreshButton" DockPanel.Dock="Right" Content="Refresh list" Margin="6,0,0,0"/>
-                                <ComboBox x:Name="InstalledPayloadBox" IsEditable="True"/>
-                            </DockPanel>
-                        </GroupBox>
-                        <GroupBox Header="Running payloads">
+                        <GroupBox Header="Installed payloads">
                             <StackPanel>
-                                <TextBox x:Name="ProcessesBox" IsReadOnly="True" Height="80" FontFamily="Consolas"
-                                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                                <ListView x:Name="InstalledList" Height="150" SelectionMode="Single">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Header="Payload" Width="300" DisplayMemberBinding="{Binding Name}"/>
+                                            <GridViewColumn Header="Version" Width="90" DisplayMemberBinding="{Binding Version}"/>
+                                            <GridViewColumn Header="Description" Width="420" DisplayMemberBinding="{Binding Description}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button x:Name="ProcessesRefreshButton" Content="Refresh"/>
-                                    <TextBlock Text="Process id:" VerticalAlignment="Center" Margin="12,0,6,0"/>
-                                    <TextBox x:Name="ProcessIdBox" Width="80" Margin="0,0,6,0"/>
-                                    <Button x:Name="ProcessStopButton" Content="Stop process"/>
+                                    <Button x:Name="PayloadStartButton" Content="Start"/>
+                                    <Button x:Name="AutoloadAddButton" Content="Add to autoload"/>
                                 </StackPanel>
                             </StackPanel>
                         </GroupBox>
-                        <GroupBox Header="Autoload (runs at every jailbreak)">
+                        <GroupBox Header="Running payloads">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Hint}" Text="One payload per line."/>
-                                <TextBox x:Name="AutoloadBox" AcceptsReturn="True" Height="70" FontFamily="Consolas"
-                                         VerticalScrollBarVisibility="Auto"/>
+                                <ListView x:Name="ProcessesList" Height="150" SelectionMode="Single">
+                                    <ListView.View>
+                                        <GridView>
+                                            <GridViewColumn Header="PID" Width="70" DisplayMemberBinding="{Binding Id}"/>
+                                            <GridViewColumn Header="Process" Width="300" DisplayMemberBinding="{Binding Name}"/>
+                                            <GridViewColumn Header="Memory" Width="100" DisplayMemberBinding="{Binding MemoryText}"/>
+                                        </GridView>
+                                    </ListView.View>
+                                </ListView>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <Button x:Name="AutoloadLoadButton" Content="Load"/>
-                                    <Button x:Name="AutoloadSaveButton" Content="Save"/>
+                                    <Button x:Name="ProcessesRefreshButton" Content="Refresh"/>
+                                    <Button x:Name="ProcessStopButton" Content="Stop selected"/>
+                                    <CheckBox x:Name="ProcessesAllCheck" Content="Show system processes" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Autoload (runs in this order at every jailbreak)">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Keep kstuff first. A saved order takes effect after the next power-cycle and jailbreak."/>
+                                <ListBox x:Name="AutoloadList" Height="150" FontFamily="Consolas"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button x:Name="AutoloadUpButton" Content="Move up"/>
+                                    <Button x:Name="AutoloadDownButton" Content="Move down"/>
+                                    <Button x:Name="AutoloadRemoveButton" Content="Remove"/>
+                                    <Button x:Name="AutoloadLoadButton" Content="Reload" Margin="18,0,6,0"/>
+                                    <Button x:Name="AutoloadSaveButton" Content="Save to PS5"/>
                                 </StackPanel>
                             </StackPanel>
                         </GroupBox>
