@@ -221,6 +221,23 @@ already loading); the power-cycle after it boots the new list. Proven four times
 on 2026-11-28 recovering a 12.40 console. Measure boots with `Watch-PS5Boot`,
 late-load candidates with `Invoke-PS5LateLoad`.
 
+## ShadowMount+ titles stop launching
+
+The console shows a launch error (`0x80940033` in the kernel log) for every
+ShadowMount+ title, while PS4 games still start. In the ShadowMount log, a
+`runtime release awaiting sandbox removal: <ID>` line has no `runtime release start`
+after it, and every launch after that logs `launch mount unavailable: <ID>
+status=16 (Device busy)`:
+
+```powershell
+Get-PS5Log -Log shadowmount -Pattern 'runtime release|launch mount'
+```
+
+A payload left a mount inside a closed app's sandbox, so the console never removed
+it and ShadowMount+ waits forever. Known cause: `PS5SXHelper.elf`, the PS5SX2
+helper build with the `/data` mount, under ShadowMount+ 1.7-beta5fix1; autoload
+`PS5SXHelper-no-data-mount.elf` instead. A full restart clears the stuck sandbox.
+
 ## Installing a folder-format title
 
 ShadowMount+ registers titles from folders under `/data/homebrew/<TITLEID>`

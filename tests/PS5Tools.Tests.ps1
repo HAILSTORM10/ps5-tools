@@ -82,6 +82,16 @@ Describe 'Host resolution' {
                     Should -Be '192.168.1.50'
             }
         }
+        It 'with a service port down everywhere, uses the address FTP answers on' {
+            $env:PS5_HOST = '192.168.1.50'
+            $env:PS5_HOST_FALLBACK = 'my-ps5.example.ts.net'
+            $global:FakeProbe = { param($h, $p, $t) $h -eq 'my-ps5.example.ts.net' -and $p -eq 2121 }
+            InModuleScope PS5Tools {
+                Resolve-PS5Host -ComputerName '' -ProbePort 9112 -Probe $global:FakeProbe |
+                    Should -Be 'my-ps5.example.ts.net'
+            }
+            Remove-Variable -Scope Global -Name FakeProbe -ErrorAction SilentlyContinue
+        }
     }
 }
 
