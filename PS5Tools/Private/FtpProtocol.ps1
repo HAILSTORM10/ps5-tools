@@ -67,6 +67,47 @@ function ConvertFrom-PS5FtpSizeReply {
     return [long]$value
 }
 
+# Progress of a multi-file transfer, for Write-Progress. Each file costs its bytes
+# plus a fixed per-file overhead (the PASV/STOR round trips and a new data
+# connection), so a tree of thousands of tiny files does not sit at 0% while the
+# file count climbs. Skipped files count as done but not as work, so the time
+# estimate comes from what this run actually sent.
+function Get-PS5TransferProgress {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][long]$FilesDone,
+        [Parameter(Mandatory = $true)][long]$FilesTotal,
+        [Parameter(Mandatory = $true)][long]$BytesDone,
+        [Parameter(Mandatory = $true)][long]$BytesTotal,
+        [long]$SkippedFiles = 0,
+        [long]$SkippedBytes = 0,
+        [double]$ElapsedSeconds = 0,
+        [long]$PerFileCost = 256KB
+    )
+
+    $costTotal = [double]$BytesTotal + $FilesTotal * $PerFileCost
+    $costDone = [double]$BytesDone + $FilesDone * $PerFileCost
+    $costWorked = $costDone - ($SkippedBytes + $SkippedFiles * $PerFileCost)
+    $percent = if ($costTotal -gt 0) { [int][math]::Min(100, [math]::Floor(100 * $costDone / $costTotal)) } else { 100 }
+    $secondsLeft = -1
+    if ($costWorked -gt 0 -and $ElapsedSeconds -ge 5) {
+        $secondsLeft = [int][math]::Ceiling($ElapsedSeconds * ($costTotal - $costDone) / $costWorked)
+    }
+    $status = '{0:N0} of {1:N0} files, {2} of {3}' -f $FilesDone, $FilesTotal, (Format-PS5Size $BytesDone), (Format-PS5Size $BytesTotal)
+    if ($SkippedFiles -gt 0) { $status += (', {0:N0} already there' -f $SkippedFiles) }
+    return [pscustomobject]@{ Percent = $percent; SecondsRemaining = $secondsLeft; Status = $status }
+}
+
+function Format-PS5Duration {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][int]$Seconds)
+
+    if ($Seconds -lt 60) { return "$Seconds s" }
+    $span = [timespan]::FromSeconds($Seconds)
+    if ($span.TotalHours -ge 1) { return ('{0} h {1} min' -f [int][math]::Floor($span.TotalHours), $span.Minutes) }
+    return ('{0} min' -f [int][math]::Ceiling($span.TotalMinutes))
+}
+
 # Parses unix-style LIST output ("drwxrwxrwx 2 0 0 65536 Oct 18 14:02 name") into
 # Name, IsDirectory and Size objects. Skips ".", "..", "total N", short lines and
 # anything that is not a plain file or directory (symlinks).

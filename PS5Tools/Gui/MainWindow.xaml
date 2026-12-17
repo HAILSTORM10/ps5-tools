@@ -304,6 +304,8 @@
                 <Button x:Name="StopButton" DockPanel.Dock="Right" Content="Stop" IsEnabled="False"/>
                 <TextBlock Text="Output" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <TextBlock x:Name="WorkingLabel" Text="Working..." Visibility="Collapsed" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <ProgressBar x:Name="JobProgress" Width="200" Height="14" Minimum="0" Maximum="100" Visibility="Collapsed" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="JobProgressText" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
             <TextBox x:Name="OutputBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" TextWrapping="NoWrap"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>

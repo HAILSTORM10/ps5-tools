@@ -84,7 +84,7 @@ expires - re-auth `tailscale.elf` at the TV when it does.
 | `Get-PS5ChildItem` | Raw LIST lines for a remote directory |
 | `Get-PS5Item` | `@{ RemotePath; Type = Directory/File/Missing; Size }` for a path |
 | `Send-PS5Item` / `Receive-PS5Item` | Stream a file up / down; `-DisableSelfDecryption` for original SELF bytes |
-| `Send-PS5Folder` | Upload a tree, skip unchanged by size, verify sizes; `-VerifyOnly` checks only; returns a summary object with a Problems list |
+| `Send-PS5Folder` | Upload a tree, skip unchanged by size, verify sizes (one listing per folder); `-VerifyOnly` checks only; reports progress (files, bytes, time left), shown as a bar in the GUI; returns a summary object with a Problems list |
 | `New-PS5Directory` | mkdir -p on the console |
 | `Remove-PS5Item` | DELE a file, or RMD with `-Directory` (empty directories only) |
 | `Remove-PS5Folder` | Recursive delete of a directory tree: files first, then directories deepest first; returns Files/Directories/Problems; `-WhatIf` never connects |
