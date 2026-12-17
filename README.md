@@ -14,7 +14,7 @@ setup: it finds the console on your network by itself and remembers it.
 | Tab | Does |
 |---|---|
 | Files | Browse the console, upload files or folders, download files, new folder, rename/move, delete |
-| Payloads | Send an `.elf`, start an installed payload, see and stop running ones, edit the autoload list |
+| Payloads | Send an `.elf`; list installed payloads and start one; see and stop running ones; reorder, add to and remove from the autoload list; link to Payload Manager's own page |
 | Logs | Read a console log (filter, last N lines), save it to a file, watch the live kernel log |
 | Saves | List and export save data, and the GTA VI PC save tools |
 | Power | Status, reboot, shut down, rest mode, eject (needs the SystemStateManager payload) |
@@ -92,8 +92,9 @@ expires - re-auth `tailscale.elf` at the TV when it does.
 | `Get-PS5Log` | Catalogued log read with `-Pattern`/`-Context`/`-Tail`/`-SaveTo`; `-List`; `-Live` streams klogsrv :3232 |
 | `Send-PS5Elf` | Validate the ELF magic and stream raw bytes to elfldr :9021 |
 | `Invoke-PS5Payload` | Load a payload already on the console by pldmgr name |
+| `Get-PS5Payload` | Installed payloads from pldmgr (Name, DisplayName, Version, Description, Path) |
 | `Get-PS5Autoload` / `Set-PS5Autoload` | Read / replace the boot chain; `-WaitMinutes` flashes in the crash window |
-| `Get-PS5Process` / `Stop-PS5Process` | pldmgr process list / kill by pid |
+| `Get-PS5Process` / `Stop-PS5Process` | Running payloads as objects (Id, Name, MemoryMB, IsPayload; `-All` adds system processes, `-Raw` the JSON) / kill by pid |
 | `Get-PS5Save` / `Receive-PS5Save` / `Dismount-PS5Save` | List save images, export one title's saves (mount through garlic-savemgr, download decrypted, verify every size), clear a stale mount |
 | `Install-PS5Gta6Save` / `Test-PS5Gta6Save` | Install an exported GTA VI save set into a PC runner (ASAV v1 to v2, slot headers built as the game writes them; `-WhatIf` first), and list slots the load menu would hide |
 | `Send-PS5Gta6Save` | The reverse: write PC GTA VI saves (v2 to v1) back into the PS5 save images through garlic-savemgr; backs up the raw images first, verifies by read-back; `-WhatIf` first, game closed on the PS5 |

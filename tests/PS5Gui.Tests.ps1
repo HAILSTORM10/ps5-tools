@@ -79,7 +79,7 @@ Describe 'MainWindow.xaml' {
     }
     It 'defines every control the code looks up' {
         # Controls are used as $g.<Name> or $script:PS5Gui.<Name>; these keys are state, not controls.
-        $state = 'Window', 'Host', 'Runspace', 'Job', 'Timer', 'Started', 'ListedPath', 'Actions'
+        $state = 'Window', 'Host', 'Runspace', 'Job', 'Timer', 'Started', 'ListedPath', 'Actions', 'AutoloadItems', 'PayloadsLoadedFor'
         $used = @([regex]::Matches($script:CodeText, '\$(?:g|script:PS5Gui)\.(\w+)') | ForEach-Object { $_.Groups[1].Value } |
             Where-Object { $state -notcontains $_ } | Select-Object -Unique)
         $used.Count | Should -BeGreaterThan 20
@@ -89,5 +89,52 @@ Describe 'MainWindow.xaml' {
         Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         $window = [System.Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader ([xml]$script:XamlText)))
         $window | Should -BeOfType [System.Windows.Window]
+    }
+}
+
+Describe 'Payloads tab helpers' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\PS5Tools\PS5Tools.psd1') -Force }
+
+    It 'refuses to stop pldmgr and elfldr only' {
+        InModuleScope PS5Tools {
+            Test-PS5ProtectedProcess 'pldmgr.elf' | Should -BeTrue
+            Test-PS5ProtectedProcess 'elfldr.elf' | Should -BeTrue
+            Test-PS5ProtectedProcess 'ftpsrv.elf' | Should -BeFalse
+        }
+    }
+    It 'blocks an empty list, duplicates and two kstuff builds' {
+        InModuleScope PS5Tools {
+            @(Test-PS5AutoloadList -AutoloadList @()).Blocking | Should -Be @($true)
+            @(Test-PS5AutoloadList -AutoloadList @('kstuff.elf', 'a.elf', 'a.elf') | Where-Object Blocking).Count | Should -Be 1
+            @(Test-PS5AutoloadList -AutoloadList @('kstuff.elf', 'kstuff-1.15.elf') | Where-Object Blocking).Count | Should -Be 1
+        }
+    }
+    It 'warns when kstuff is not first or a payload is not installed' {
+        InModuleScope PS5Tools {
+            $problems = @(Test-PS5AutoloadList -AutoloadList @('a.elf', 'kstuff.elf') -Installed @('kstuff.elf', 'b.elf'))
+            @($problems | Where-Object Blocking).Count | Should -Be 0
+            $problems.Count | Should -Be 2
+            ($problems.Message -join ' ') | Should -Match 'not first'
+            ($problems.Message -join ' ') | Should -Match 'Not installed in Payload Manager: a.elf'
+        }
+    }
+    It 'passes a good list' {
+        InModuleScope PS5Tools {
+            @(Test-PS5AutoloadList -AutoloadList @('kstuff.elf', 'ftpsrv.elf') -Installed @('kstuff.elf', 'ftpsrv.elf')).Count | Should -Be 0
+        }
+    }
+    It 'splits one refresh job''s output into payloads, processes and autoload' {
+        InModuleScope PS5Tools {
+            $results = @(
+                [pscustomobject]@{ Name = 'a.elf'; Path = '/data/pldmgr/payloads/a/a.elf' }
+                [pscustomobject]@{ Id = 5; Name = 'a.elf'; MemoryMB = 1.0; IsPayload = $true }
+                [psobject]'kstuff.elf'
+                'a.elf'
+            )
+            $split = Split-PS5GuiPayloadResults $results
+            $split.Payloads.Count | Should -Be 1
+            $split.Processes.Count | Should -Be 1
+            $split.Autoload | Should -Be @('kstuff.elf', 'a.elf')
+        }
     }
 }

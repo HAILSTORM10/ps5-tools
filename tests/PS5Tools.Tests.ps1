@@ -274,3 +274,50 @@ Describe 'Autoload write verification' {
         }
     }
 }
+
+Describe 'pldmgr payload and process lists' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\PS5Tools\PS5Tools.psd1') -Force }
+
+    It 'finds payloads in their own folders, with meta by file name' {
+        InModuleScope PS5Tools {
+            $json = '{"payloads":["/data/pldmgr/payloads/ftpsrv/ftpsrv_v0.21.1.elf","/mnt/usb0/x.elf"],' +
+                '"meta":{"ftpsrv_v0.21.1.elf":{"display_name":"ftpsrv","version":"v0.21.1","description":"FTP on 2121"}}}'
+            $items = @(ConvertFrom-PS5PayloadList -Json $json)
+            $items.Count | Should -Be 2
+            $items[0].Name | Should -Be 'ftpsrv_v0.21.1.elf'
+            $items[0].DisplayName | Should -Be 'ftpsrv'
+            $items[0].Version | Should -Be 'v0.21.1'
+            $items[0].Path | Should -Be '/data/pldmgr/payloads/ftpsrv/ftpsrv_v0.21.1.elf'
+            $items[1].Name | Should -Be 'x.elf'
+            $items[1].DisplayName | Should -Be 'x.elf'
+            $items[1].Version | Should -Be ''
+        }
+    }
+    It 'gives nothing for an empty reply' {
+        InModuleScope PS5Tools { @(ConvertFrom-PS5PayloadList -Json '').Count | Should -Be 0 }
+    }
+    It 'parses the process list and marks payloads' {
+        InModuleScope PS5Tools {
+            $json = '{"processes":[{"pid":89,"name":"ftpsrv.elf","memory":3.7,"is_daemon":true},{"pid":60,"name":"SceShellUI","memory":875.7,"is_daemon":false}]}'
+            $items = @(ConvertFrom-PS5ProcessList -Json $json)
+            $items.Count | Should -Be 2
+            $items[0].Id | Should -Be 89
+            $items[0].Id | Should -BeOfType [int]
+            $items[0].IsPayload | Should -BeTrue
+            $items[1].IsPayload | Should -BeFalse
+            $items[1].MemoryMB | Should -Be 875.7
+        }
+    }
+    It 'Get-PS5Process returns payloads only unless -All' {
+        InModuleScope PS5Tools {
+            Mock Resolve-PS5Host { '10.0.0.1' }
+            Mock Get-PS5ProcessListRaw { '{"processes":[{"pid":1,"name":"a.elf","memory":1,"is_daemon":true},{"pid":2,"name":"Sce","memory":1,"is_daemon":false}]}' }
+            @(Get-PS5Process).Count | Should -Be 1
+            @(Get-PS5Process -All).Count | Should -Be 2
+            Get-PS5Process -Raw | Should -BeLike '{"processes"*'
+        }
+    }
+    It 'builds the web page address' {
+        InModuleScope PS5Tools { Get-PS5PldmgrUrl -ComputerName 'my-ps5.ts.net' | Should -Be 'http://my-ps5.ts.net:8084/' }
+    }
+}

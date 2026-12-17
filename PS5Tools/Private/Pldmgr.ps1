@@ -57,6 +57,65 @@ function Invoke-PS5LoadPayloadByName {
     return $raw
 }
 
+function Get-PS5PldmgrUrl {
+    # The address of pldmgr's own web page for a console.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$ComputerName)
+    return "http://${ComputerName}:8084/"
+}
+
+function ConvertFrom-PS5PayloadList {
+    # /list_payloads JSON -> one object per installed payload. Each payload sits
+    # in its own folder under /data/pldmgr/payloads/ (or on a USB stick); pldmgr
+    # loads it by file name, so Name is what Invoke-PS5Payload and the autoload
+    # list take. Meta (display name, version) is keyed by file name.
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Json)
+
+    if (-not $Json -or -not $Json.Trim()) { return }
+    $data = $Json | ConvertFrom-Json
+    foreach ($path in @($data.payloads)) {
+        if (-not $path) { continue }
+        $name = ($path -split '/')[-1]
+        $meta = $null
+        if ($data.meta) { $property = $data.meta.PSObject.Properties[$name]; if ($property) { $meta = $property.Value } }
+        [pscustomobject]@{
+            Name        = $name
+            DisplayName = if ($meta -and $meta.display_name) { "$($meta.display_name)" } else { $name }
+            Version     = if ($meta) { "$($meta.version)" } else { '' }
+            Description = if ($meta) { "$($meta.description)" } else { '' }
+            Path        = $path
+        }
+    }
+}
+
+function ConvertFrom-PS5ProcessList {
+    # /processes_list JSON -> one object per process. IsPayload is pldmgr's
+    # is_daemon flag: the payloads and the jailbreak's own daemons, not the
+    # console's system processes.
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Json)
+
+    if (-not $Json -or -not $Json.Trim()) { return }
+    $data = $Json | ConvertFrom-Json
+    foreach ($process in @($data.processes)) {
+        if (-not $process) { continue }
+        [pscustomobject]@{
+            Id        = [int]$process.pid
+            Name      = "$($process.name)"
+            MemoryMB  = [double]$process.memory
+            IsPayload = [bool]$process.is_daemon
+        }
+    }
+}
+
+function Get-PS5PayloadListRaw {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$ComputerName)
+
+    return (Invoke-PS5ConsoleHttp -ComputerName $ComputerName -Port 8084 -Method GET -Path '/list_payloads' -TimeoutSec 10)
+}
+
 function Get-PS5ProcessListRaw {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$ComputerName)

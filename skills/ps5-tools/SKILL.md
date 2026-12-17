@@ -47,11 +47,12 @@ agent can do all of this in the desktop app: `PS5Tools.cmd` in the repo root, or
 | `Get-PS5Log` | `Get-PS5Log -Log shadowmount -Pattern 'Installing|REG' -Tail 20`; `-Live` streams klogsrv; `-List` shows the catalogue |
 | `Send-PS5Elf` | `Send-PS5Elf -File .\payloads\lpz_framegen.elf` (raw bytes to elfldr :9021) |
 | `Invoke-PS5Payload` | `Invoke-PS5Payload -Name vi-patch.elf` (payload already on the console, via pldmgr) |
+| `Get-PS5Payload` | `Get-PS5Payload \| Format-Table Name, Version` (installed payloads; Name is what Invoke-PS5Payload and the autoload list take) |
 | `Get-PS5Save` / `Receive-PS5Save` / `Dismount-PS5Save` | `Get-PS5Save -TitleId PPSA38500`; `Receive-PS5Save -TitleId PPSA38500 -Destination D:\PS5-Saves` (mounts the PFS image through garlic-savemgr :8082, downloads decrypted, verifies sizes, unmounts); `Dismount-PS5Save` clears a stale mount |
 | `Install-PS5Gta6Save` / `Test-PS5Gta6Save` | `Install-PS5Gta6Save -Path D:\PS5-Saves\GTA6 -Destination $saves -WhatIf` converts an export and installs it into the PC game; `Test-PS5Gta6Save -Path $saves` lists slots the load menu would hide |
 | `Send-PS5Gta6Save` | `Send-PS5Gta6Save -Path $saves -WhatIf` writes PC GTA VI saves back into the PS5 save images (backs up the raw images, verifies by read-back); `-Slot SARC0015,SARC0003` limits it |
 | `Get-PS5Autoload` / `Set-PS5Autoload` | `Set-PS5Autoload -AutoloadList @('kstuff.elf','ftpsrv_v0.21.1.elf')`; add `-WaitMinutes 30` to flash through a crash-loop window |
-| `Get-PS5Process` / `Stop-PS5Process` | find a pid, kill a wedged payload or a port clash |
+| `Get-PS5Process` / `Stop-PS5Process` | find a pid (objects: Id, Name, MemoryMB; `-All` adds system processes), kill a wedged payload or a port clash. Several payloads run as `payload.elf` |
 | `Invoke-PS5SsmCommand` | `Invoke-PS5SsmCommand -Command EJECT` (STATUS REBOOT SHUTDOWN RESTMODE EJECT QUIT) |
 | `Watch-PS5Boot` | verdict object for an experiment boot: STABLE / CRASHED / TIMEOUT |
 | `Invoke-PS5LateLoad` | settle the chain, inject a payload late, measure the crash window |
