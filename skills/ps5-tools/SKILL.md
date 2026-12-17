@@ -143,6 +143,19 @@ A slot with no image on the console is `NoConsoleSlot`.
   ```
 
   Read the previous run's log after a crash: `Get-PS5Log -Log shadowmount-prev`.
+- ShadowMount+ titles stop launching (launch error on screen, `0x80940033` in the
+  kernel log) while PS4 games still start. The SM+ log shows `runtime release
+  awaiting sandbox removal: <ID>` with no `runtime release start` after it, then
+  `launch mount unavailable: <ID> status=16 (Device busy)` for every title:
+
+  ```powershell
+  Get-PS5Log -Log shadowmount -Pattern 'runtime release|launch mount'
+  ```
+
+  A payload left a mount inside a closed app's sandbox, so the console never removed
+  it. Known cause: `PS5SXHelper.elf`, the PS5SX2 helper build with the `/data` mount,
+  under ShadowMount+ 1.7-beta5fix1; autoload `PS5SXHelper-no-data-mount.elf` instead.
+  A full restart clears the stuck sandbox.
 
 ## Tests
 
