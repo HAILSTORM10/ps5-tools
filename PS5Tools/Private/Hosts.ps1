@@ -36,8 +36,10 @@ function Get-PS5HostCandidates {
 function Resolve-PS5Host {
     # Returns the address to use for the console. With more than one candidate,
     # each is probed (Probe scriptblock is injectable for tests) and the first that
-    # answers wins; nothing answering falls back to the primary so the caller's real
-    # connect produces the error. A single candidate is returned without probing.
+    # answers wins. When none answers on a service port, the address the console's
+    # FTP answers on is used, so the real connect reports "payload not running"
+    # there instead of a timeout on an address the console is not on; failing
+    # that, the primary. A single candidate is returned without probing.
     [CmdletBinding()]
     param(
         [string]$ComputerName,
@@ -53,6 +55,11 @@ function Resolve-PS5Host {
     $probeCommand = if ($Probe) { $Probe } else { { param($Host1, $Port1, $TimeoutMs1) Test-PS5Port $Host1 $Port1 $TimeoutMs1 } }
     foreach ($candidate in $candidates) {
         if (& $probeCommand $candidate $ProbePort 3000) { return $candidate }
+    }
+    if ($ProbePort -ne 2121) {
+        foreach ($candidate in $candidates) {
+            if (& $probeCommand $candidate 2121 3000) { return $candidate }
+        }
     }
     return $candidates[0]
 }
