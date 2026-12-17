@@ -104,6 +104,36 @@ function Set-PS5GuiBusy {
     $g.ReconnectButton.IsEnabled = -not $Busy
     $g.StopButton.IsEnabled = $Busy
     $g.WorkingLabel.Visibility = if ($Busy) { 'Visible' } else { 'Collapsed' }
+    if (-not $Busy) { Set-PS5GuiProgress $null }
+}
+
+# Shows the newest Write-Progress record of the running job; $null or a
+# Completed record hides the bar.
+function Set-PS5GuiProgress {
+    [CmdletBinding()]
+    param([System.Management.Automation.ProgressRecord]$Record)
+
+    $g = $script:PS5Gui
+    if (-not $Record -or $Record.RecordType -eq 'Completed') {
+        $g.JobProgress.Visibility = 'Collapsed'
+        $g.JobProgressText.Text = ''
+        return
+    }
+    $g.JobProgress.Visibility = 'Visible'
+    $g.JobProgress.IsIndeterminate = $Record.PercentComplete -lt 0
+    if ($Record.PercentComplete -ge 0) { $g.JobProgress.Value = $Record.PercentComplete }
+    $g.JobProgressText.Text = Format-PS5GuiProgressText -Record $Record
+}
+
+function Format-PS5GuiProgressText {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][System.Management.Automation.ProgressRecord]$Record)
+
+    $text = $Record.Activity
+    if ($Record.StatusDescription -and $Record.StatusDescription -ne 'Processing') { $text += ": $($Record.StatusDescription)" }
+    if ($Record.PercentComplete -ge 0) { $text = "$($Record.PercentComplete)%  $text" }
+    if ($Record.SecondsRemaining -ge 0) { $text += ", about $(Format-PS5Duration $Record.SecondsRemaining) left" }
+    return $text
 }
 
 # Steps: @{ Command = '<public command>'; Parameters = @{ ... } }. -ComputerName is
@@ -208,6 +238,8 @@ function Update-PS5GuiJob {
 
     $finished = $job.Handle.IsCompleted
     Read-PS5GuiJobStreams -Job $job
+    $progress = $job.PS.Streams.Progress.ReadAll()
+    if ($progress.Count -gt 0) { Set-PS5GuiProgress $progress[$progress.Count - 1] }
     if (-not $finished) { return }
 
     $succeeded = $true

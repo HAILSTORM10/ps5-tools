@@ -321,3 +321,69 @@ Describe 'pldmgr payload and process lists' {
         InModuleScope PS5Tools { Get-PS5PldmgrUrl -ComputerName 'my-ps5.ts.net' | Should -Be 'http://my-ps5.ts.net:8084/' }
     }
 }
+
+Describe 'Folder upload progress' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\PS5Tools\PS5Tools.psd1') -Force }
+
+    It 'weights each file so thousands of tiny files still move the bar' {
+        InModuleScope PS5Tools {
+            $p = Get-PS5TransferProgress -FilesDone 500 -FilesTotal 1000 -BytesDone 500KB -BytesTotal 1000KB
+            $p.Percent | Should -Be 50
+            $p.SecondsRemaining | Should -Be -1
+            $p.Status | Should -Be '500 of 1,000 files, 500.0 KB of 1,000.0 KB'
+        }
+    }
+    It 'estimates time from the files this run sent, not the skipped ones' {
+        InModuleScope PS5Tools {
+            # half skipped instantly, a quarter sent in 60 s: the last quarter takes 60 s more
+            $p = Get-PS5TransferProgress -FilesDone 75 -FilesTotal 100 -BytesDone 0 -BytesTotal 0 -SkippedFiles 50 -ElapsedSeconds 60
+            $p.Percent | Should -Be 75
+            $p.SecondsRemaining | Should -Be 60
+            $p.Status | Should -Match '50 already there'
+        }
+    }
+    It 'formats durations' {
+        InModuleScope PS5Tools {
+            Format-PS5Duration 42 | Should -Be '42 s'
+            Format-PS5Duration 61 | Should -Be '2 min'
+            Format-PS5Duration 9000 | Should -Be '2 h 30 min'
+        }
+    }
+    It 'skips files already there from one listing per folder, uploads the rest and reports progress' {
+        $root = Join-Path $TestDrive 'up'
+        New-Item -ItemType Directory -Path (Join-Path $root 'sub') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $root 'a.bin') -Value 'aaaa' -NoNewline
+        Set-Content -LiteralPath (Join-Path $root 'sub\b.bin') -Value 'bb' -NoNewline
+        $global:PS5TestFtp = [pscustomobject]@{ Lists = 0; Sizes = 0; Sent = (New-Object System.Collections.ArrayList); LastCode = 0
+            Remote = @{ '/r/a.bin' = 4L } }
+        try {
+            Mock -ModuleName PS5Tools New-PS5FtpSession {
+                $f = $global:PS5TestFtp
+                $s = [pscustomobject]@{ LastCode = 0 }
+                $s | Add-Member ScriptMethod NewDirectoryTree { param($p) }
+                $s | Add-Member ScriptMethod Invoke { param($c) '257 ok' }
+                $s | Add-Member ScriptMethod Close { }
+                $s | Add-Member ScriptMethod GetSize { param($p) $global:PS5TestFtp.Sizes++; -1 }
+                $s | Add-Member ScriptMethod SendFile { param($l, $r) [void]$global:PS5TestFtp.Sent.Add($r); $global:PS5TestFtp.Remote[$r] = (Get-Item -LiteralPath $l).Length; 1 }
+                $s | Add-Member ScriptMethod ListDirectory {
+                    param($dir)
+                    $global:PS5TestFtp.Lists++
+                    $lines = foreach ($k in $global:PS5TestFtp.Remote.Keys) {
+                        if ($k.Substring(0, $k.LastIndexOf('/')) -eq $dir) { '-rw-r--r-- 1 0 0 {0} Dec 18 00:00 {1}' -f $global:PS5TestFtp.Remote[$k], $k.Substring($k.LastIndexOf('/') + 1) }
+                    }
+                    if (-not $lines -and $dir -eq '/r/sub') { $this.LastCode = 550; throw 'LIST failed: 550' }
+                    ($lines -join "`r`n")
+                }
+                $s
+            }
+            $ProgressPreference = 'SilentlyContinue'
+            $result = Send-PS5Folder -LocalRoot $root -RemoteRoot '/r' -ComputerName 'x' 3>$null
+            $result.Skipped | Should -Be 1
+            $result.Uploaded | Should -Be 1
+            @($result.Problems).Count | Should -Be 0
+            @($global:PS5TestFtp.Sent) | Should -Be @('/r/sub/b.bin')
+            $global:PS5TestFtp.Sizes | Should -Be 0
+            $global:PS5TestFtp.Lists | Should -Be 4   # two folders, listed once to skip and once to check
+        } finally { Remove-Variable -Scope Global -Name PS5TestFtp -ErrorAction SilentlyContinue }
+    }
+}

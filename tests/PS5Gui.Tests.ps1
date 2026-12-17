@@ -92,6 +92,25 @@ Describe 'MainWindow.xaml' {
     }
 }
 
+Describe 'Job progress text' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\PS5Tools\PS5Tools.psd1') -Force }
+
+    It 'shows percent, status and time left' {
+        InModuleScope PS5Tools {
+            $r = New-Object System.Management.Automation.ProgressRecord 0, 'Uploading to /r', '10 of 20 files'
+            $r.PercentComplete = 50
+            $r.SecondsRemaining = 125
+            Format-PS5GuiProgressText -Record $r | Should -Be '50%  Uploading to /r: 10 of 20 files, about 3 min left'
+        }
+    }
+    It 'leaves out the default status and unknown values' {
+        InModuleScope PS5Tools {
+            $r = New-Object System.Management.Automation.ProgressRecord 0, 'Creating folders', 'Processing'
+            Format-PS5GuiProgressText -Record $r | Should -Be 'Creating folders'
+        }
+    }
+}
+
 Describe 'Payloads tab helpers' {
     BeforeAll { Import-Module (Join-Path $PSScriptRoot '..\PS5Tools\PS5Tools.psd1') -Force }
 
